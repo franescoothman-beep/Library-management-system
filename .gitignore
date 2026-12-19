@@ -1,0 +1,21 @@
+# 构建产物
+target/
+out/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.code-workspace
+
+# 系统与日志
+.DS_Store
+Thumbs.db
+*.log
+
+# 本地临时工作目录
+_work/
+
