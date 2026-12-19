@@ -95,6 +95,16 @@ public abstract class User {
         }
     }
 
+    /**
+     * 供 service 层从仓储加载数据时重置派生计数。
+     *
+     * <p>已借数量不直接信任存储值，而是先归零，再根据当前借出图书逐本重建；
+     * 常规借还流程不应调用本方法。</p>
+     */
+    public void resetBorrowedCount() {
+        this.borrowedCount = 0;
+    }
+
     public String getId() {
         return id;
     }
@@ -111,4 +121,3 @@ public abstract class User {
         return maxBorrowLimit;
     }
 }
-

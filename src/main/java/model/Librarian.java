@@ -15,7 +15,10 @@ public class Librarian extends User {
 
     private String employeeId;
 
-    /** 阶段1使用内存集合保存其管理的图书，阶段2将迁移到数据层。 */
+    /**
+     * 阶段1按指导书保留的本地管理目录，仅用于领域层演示与兼容测试。
+     * 阶段2起系统馆藏统一由 service + repository 管理，不再以该列表作为数据来源。
+     */
     private final List<Book> managedBooks = new ArrayList<>();
 
     /**
@@ -126,4 +129,3 @@ public class Librarian extends User {
         this.employeeId = requireText(employeeId, "工号");
     }
 }
-
