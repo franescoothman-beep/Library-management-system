@@ -97,7 +97,7 @@
 - Maven Central、archive.apache.org 经代理可达（HTTP 200）。
 - 可用工具：git 2.54、node、python（DSH 自带运行时，含 python-docx）、ffmpeg、pandoc、Microsoft Word（COM 可用）。
 
-## 4. 阶段1 设计决策与优化点（待实现后核对）
+## 4. 阶段1 设计决策与优化点（已实现并通过测试核对）
 
 - **规则内聚**：借阅天数、每日费率、可借分类判断全部收口到 `Book` 的私有方法；对外只暴露接口行为。
 - **状态一致性**：`Book.borrow()` 成功后调用 `user.borrowItem()` 增加已借数；`Book.returnItem()` 通过内部保存的借阅者引用调用 `user.returnItem()` 减少已借数，避免调用方漏调导致数量失真。
@@ -106,4 +106,5 @@
 - **可测试性**：`Librarian.processFine(user, item)` 委托给带 `Date currentDate` 的重载，便于确定性测试。
 - **校验**：必填文本字段（物品 ID、标题、用户 ID、姓名、学号/教师编号/工号）非空白；页数不得为负；不满足时抛 `IllegalArgumentException` 并给出中文字段说明。
 - **展示**：`Book.getDetails()` 输出完整馆藏信息（含借阅状态、借阅者、借出日期、应还日期）；`BookCategory` 带中文显示名。
-
+- **实现核对（2026-12-19）**：`mvn test` 共 56 个用例全部通过（BorrowRuleTest 15、LibrarianTest 11、LibraryItemTest 11、OverdueFineTest 10、UserTest 9）；`mvn clean package` 成功，`java -jar target\library-0.1.0-stage1.jar` 以 UTF-8 正常输出，固定日期演示罚款为 3.00 / 40.00 / 20.00 / 8.00 元，归还后同步计数与罚款归零均符合预期。
+- **测试注意**：Maven 走本地代理已成功下载 JUnit 5.11.4 等依赖；在 PowerShell 中 `mvn`/`git push` 的进度与警告走 stderr，建议重定向到日志或设 `$ErrorActionPreference='Continue'` 后检查 `$LASTEXITCODE`。

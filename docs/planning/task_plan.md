@@ -10,12 +10,12 @@
 
 ## 当前阶段
 
-**实训1：项目基础框架搭建** —— `in_progress`
+**实训 1：项目基础框架搭建** —— ✅ 已完成（里程碑 `stage1-framework`）；下一步：阶段 2 数据存储实现
 
 ## 阶段清单
 
-- [ ] 阶段 0：任务分析、六阶段计划、仓库与工程初始化
-- [ ] 阶段 1：项目基础框架搭建（model 层：LibraryItem / Book / User 体系 / 接口 / 枚举 / 规则 / 测试 / 演示 / 文档）
+- [x] 阶段 0：任务分析、六阶段计划、仓库与工程初始化
+- [x] 阶段 1：项目基础框架搭建（model 层：LibraryItem / Book / User 体系 / 接口 / 枚举 / 规则 / 测试 / 演示 / 文档）
 - [ ] 阶段 2：数据存储实现（持久化，重启可恢复）
 - [ ] 阶段 3：集合优化与泛型应用（List/Map/Set、泛型仓储、搜索排序、续借、借阅历史）
 - [ ] 阶段 4：异常处理与系统健壮性（自定义异常体系、校验、日志、边界测试）
@@ -24,14 +24,14 @@
 
 ## 实训1 子任务
 
-- [ ] 1-1 研读 `实训1.doc` 与评分表，输出《项目开发计划》
-- [ ] 1-2 初始化 Maven 工程 `library` 与包 `model`
-- [ ] 1-3 实现 `LibraryItem`、`BookCategory`、`IBorrowable`、`IReturnable`
-- [ ] 1-4 实现 `Book`（借阅、归还、逾期、罚款规则）
-- [ ] 1-5 实现 `User`、`Student`、`Teacher`、`Librarian`
-- [ ] 1-6 编写 JUnit 5 单元测试与 `Stage1Demo` 演示程序
-- [ ] 1-7 本地 `mvn test` / 打包 / 运行演示，全部通过
-- [ ] 1-8 完善 README、实训1设计说明，分步提交并推送，打 `stage1-framework` 标签
+- [x] 1-1 研读 `实训1.doc` 与评分表，输出《项目开发计划》
+- [x] 1-2 初始化 Maven 工程 `library` 与包 `model`
+- [x] 1-3 实现 `LibraryItem`、`BookCategory`、`IBorrowable`、`IReturnable`
+- [x] 1-4 实现 `Book`（借阅、归还、逾期、罚款规则）
+- [x] 1-5 实现 `User`、`Student`、`Teacher`、`Librarian`
+- [x] 1-6 编写 JUnit 5 单元测试与 `Stage1Demo` 演示程序
+- [x] 1-7 本地 `mvn test` / 打包 / 运行演示，全部通过（56 个测试通过，演示输出与规则一致）
+- [x] 1-8 完善 README、实训1设计说明，分步提交并推送，打 `stage1-framework` 标签
 
 ## 关键决策
 
@@ -56,4 +56,4 @@
 ## 后续阶段待办（滚动更新）
 
 - 阶段 2 起：每个阶段开始前重新阅读本计划与 `findings.md`，更新状态后再动手。
-
+- 阶段 2（待用户确认开始）：数据存储实现——设计图书/用户/借阅记录文件格式与数据访问层，启动加载、变更落盘、重启可恢复；迁移 `Librarian.managedBooks`，处理 `borrower` 引用与 `borrowedCount` 的重建。
