@@ -108,3 +108,46 @@
 - **展示**：`Book.getDetails()` 输出完整馆藏信息（含借阅状态、借阅者、借出日期、应还日期）；`BookCategory` 带中文显示名。
 - **实现核对（2026-12-19）**：`mvn test` 共 56 个用例全部通过（BorrowRuleTest 15、LibrarianTest 11、LibraryItemTest 11、OverdueFineTest 10、UserTest 9）；`mvn clean package` 成功，`java -jar target\library-0.1.0-stage1.jar` 以 UTF-8 正常输出，固定日期演示罚款为 3.00 / 40.00 / 20.00 / 8.00 元，归还后同步计数与罚款归零均符合预期。
 - **测试注意**：Maven 走本地代理已成功下载 JUnit 5.11.4 等依赖；在 PowerShell 中 `mvn`/`git push` 的进度与警告走 stderr，建议重定向到日志或设 `$ErrorActionPreference='Continue'` 后检查 `$LASTEXITCODE`。
+
+## 5. 阶段2 架构、存储与实现发现（2026-12-19）
+
+### 5.1 用户决策与架构
+
+- 用户对分层问题明确回复：**“那就用轻量三层”**。据此采用 `ui → service → repository`，`model` 贯穿；不引入 Spring/MyBatis/数据库，不提前堆叠接口或框架。
+- 依赖：Gson `2.11.0`（运行期）+ `maven-shade-plugin:3.6.0`（package 阶段打单一可执行 JAR，`mainClass=ui.Stage2Demo`，排除 `META-INF/*.SF/*.DSA/*.RSA`，`createDependencyReducedPom=false`）；JUnit `5.11.4` 仍仅 test 范围。
+- 本机可用 Maven：`C:\Users\Oct-2\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd`（另有 IntelliJ 自带 3.9.11）；`java` 用 `D:\java\jdk-21.0.10\bin\java.exe`，`JAVA_HOME=D:\java\jdk-21.0.10`。系统 PATH 无 `mvn`，误猜的 `C:\Users\Administrator\.m2\apache-maven-3.9.9\...` 不存在。
+- `Librarian.managedBooks` 保留为阶段 1 指导书兼容目录；系统馆藏统一由 `LibraryService` + `LibraryRepository` 管理，不随管理员对象持久化。
+
+### 5.2 JSON 持久化决策
+
+- `schemaVersion=1`；根字段 `schemaVersion/savedAt/books/users`；UTF-8、Gson pretty printing + disableHtmlEscaping（中文不转义）；`data/` 已加入 `.gitignore`。
+- 图书：`id/title/author/isbn/category/pageCount/available`，借出时加 `borrowerId/borrowDate/dueDate`；在馆省略借阅字段；`available` 在 `borrowerId` 非空时由 `restoreBorrowState` 重算为 `false`，否则保留文件值。
+- 用户：`type/id/name` + `studentId|teacherId|employeeId`；未知类型拒绝；`category` 允许 `null`（阶段1默认规则），未知非空分类拒绝。
+- 日期用 `DateTimeFormatter.ISO_OFFSET_DATE_TIME` + `ZoneId.systemDefault()`，本机输出 `+08:00`；非法格式报错。
+- `borrowedCount` 不落盘，由 service 加载时重建；`Book.borrower` 运行期引用同样不直接序列化，加载时绑定。
+- DTO 为 `LibraryJsonCodec` 私有静态类，字段使用 String/int/boolean 简单类型；`books`/`users` 缺失按空列表读取；`schemaVersion` 不匹配、非法 JSON、缺失必填字段、负数页数等抛 `IllegalArgumentException`。
+- 用户计数重建必须由 service 显式 `resetBorrowedCount()`，不能依赖 codec 恰好不写计数；已新增 `StubRepository` 直接返回带陈旧计数的 `LibraryData` 验证。
+
+### 5.3 文件可靠性决策
+
+- `JsonFileLibraryRepository`：`load/save` 均 `synchronized`；保存 = encode → 同目录 `Files.createTempFile("library-", ".tmp")` → 写 UTF-8 → 主文件存在则 `Files.copy(main → .bak, REPLACE_EXISTING)` → `Files.move(tmp → main, ATOMIC_MOVE, REPLACE_EXISTING)`，`AtomicMoveNotSupportedException` 回退普通 `REPLACE_EXISTING` → `finally deleteIfExists(tmp)`。
+- 加载：主文件不存在且无备份 → `LibraryData.empty()`；主文件缺失/损坏且备份有效 → `decode(backup)` 后 `writeAtomically(json, false)` 修复主文件（不覆盖备份）；主文件损坏且无备份/备份也损坏 → `IllegalStateException`，主文件原始错误用 `addSuppressed` 保留。
+- 保存 I/O 错误包装为 `IllegalStateException("保存馆藏数据文件失败：…")`。
+- 阶段2只有单份 `.bak`；业务级并发锁未加（阶段5）；shade 构建出现 Gson/error_prone 依赖的重复资源/类 WARNING，但 `BUILD SUCCESS` 且 JAR 运行正常。
+
+### 5.4 服务一致性决策
+
+- `LibraryService` 构造 `Objects.requireNonNull(repository,"仓储不能为空")`；内部 `ArrayList<Book>`/`ArrayList<User>` 线性查找（阶段3换 Map）。
+- 加载顺序：先用户（拒绝 null、重复 ID、重置计数）→ 再图书（拒绝 null、重复 ID；借出者不存在抛错；`restoreBorrowState`；`borrower.borrowItem()` 失败即超上限抛错）。
+- 公开 API：`getBooks/getUsers` 只读视图、`isEmpty`、`findBookById/findUserById` Optional、`addBook/addUser/removeBook/removeUser/borrowBook/returnBook/calculateFine`；业务失败返回 false，非法新增参数抛 `IllegalArgumentException`。
+- 规则仍归 model：service 只做参数/存在性检查并调用 `book.borrow/returnItem`；`Book` 内部同步 `User.borrowedCount`，service 不重复调整。
+- 每个成功变更立即 `repository.save(new LibraryData(books, users))`；`persistOrRollback` 捕获 `RuntimeException` 执行逆操作回滚并重抛。回滚：add→remove；remove→原索引 add；borrow→`book.returnItem(borrowDate)`；return→`book.restoreBorrowState(保存的 borrowerId/dates/borrower)` + `borrower.borrowItem()`。
+- `SampleData.initializeIfEmpty` 仅在空馆藏写入 3 用户/4 图书，不覆盖已有数据。
+
+### 5.5 验证结果（2026-12-19）
+
+- `mvn -B clean test`：`Tests run: 87, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`（模型 61：LibraryItem 11、User 9、BorrowRule 15、OverdueFine 10、Librarian 11、BorrowStateRestore 5；仓储 14：JsonFile 8、Codec 6；服务 12）。
+- `mvn -B clean verify`：同上全绿；`target/library-0.2.0-stage2.jar` 358343 字节、`original-...jar` 43094 字节。
+- 新目录 `_work/stage2-fresh-data` 运行 JAR：`FRESH_EXIT=0`，首次写入种子，借阅/重启恢复/罚款 3.00 与 40.00/归还/再次重启计数归零全部符合预期。
+- 已有 `data/` 运行 JAR 两次（`stage2-demo-2.log`、`stage2-demo-3.log`）：均 exit 0，输出“检测到已有数据：已从数据文件恢复馆藏。”，演示结束归还在馆；未重复追加种子。运行后 `data/library.json` 1289 字节、`.bak` 1413 字节（随 savedAt 略变）。
+- 说明：演示程序只演示阶段2读写流程，不是完整交互菜单；README 已如实说明。
