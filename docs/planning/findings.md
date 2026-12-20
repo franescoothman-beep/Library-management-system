@@ -91,7 +91,7 @@
 
 ## 3. 环境与仓库事实
 
-- 工作目录 `D:\Oct-2\Desktop\图书管理系统`，最初有 `实训1.doc`，后新增 `实训2.doc`。
+- 工作目录 `D:\Oct-2\Desktop\图书管理系统`，最初有 `实训1.doc`，后新增 `实训2.doc`、`实训3.doc`。
 - 远程仓库 `https://github.com/franescoothman-beep/Library-management-system.git`：2026-12-19 创建、public、默认分支 `main`。
 - 本机网络需经本地代理 `127.0.0.1:7897` 访问 GitHub 与 Maven Central；仓库级已配置 `http.proxy` / `https.proxy`。
 - Git 已保存 github.com 凭据；全局身份 `small_yellow <2177638391@qq.com>`。
@@ -197,3 +197,40 @@
 - 重写 `docs/planning/task_plan.md`，更新 `docs/planning/findings.md` 与 `docs/planning/progress.md`。
 - Git：代码与测试提交 `752842a refactor(stage2): introduce lightweight service layer`；随后文档提交 `34e7fca docs: document stage 2 lightweight three-tier architecture`；本地 `stage2-storage` 附注标签更新到最终文档提交。推送时发现配置的本地代理（`127.0.0.1:7897`）已无监听进程，导致 GitHub 连接超时；重新启动 Clash Verge 恢复代理后，`git push origin main` 与 `git push --force origin refs/tags/stage2-storage` 均成功，`git ls-remote` 核验远端 `main` 与标签指向同一最终提交。
 - 后续阶段（集合泛型、异常、并发、整合）仍须先读取对应实训指导书，不提前实现；本阶段 134 个测试作为回归基线。
+
+## 7. 阶段3 集合优化与泛型应用（2026-12-20）
+
+### 7.1 指导书核对
+
+- 用户于 2026-12-20 上传 `实训3.doc` 并要求“按阶段进行，现在是阶段3”。用 Word COM 提取正文到 `_work/stage3_guide.txt`（889 行），另导出 3 张表的文本 `_work/stage3_table0.txt`、`stage3_table1.txt`、`stage3_table2.txt` 逐条核对。
+- **主题：实训3：集合优化与泛型应用**。要求在阶段 2 基础上用集合与泛型改进数据组织，核心为 `List`、`Map`、`Set`、泛型与集合操作；`TreeSet` 排序去重列为可选演示。
+- 指导书未要求续借、借阅历史、文件持久化、异常体系或并发控制；这些不提前实现。
+- 纠偏：此前路线图曾把“续借、借阅历史”列为阶段 3 初步方向，实际指导书未要求，本阶段以任务书为准不做。
+
+### 7.2 设计决策
+
+- **保持轻量三层**：`app.LibrarySystem`/`ui.Menu` → `service.LibraryService` → `manager.BookManager`/`UserManager` → `model`；不引入 Spring/Repository/数据库/运行期第三方依赖。
+- **`BookManager`**：字段 `private final List<Book> bookList = new ArrayList<>()`、`private final Map<String, Book> bookIdIndex = new HashMap<>()`、`private final GenericContainer<Book> bookContainer = new GenericContainer<>("图书容器")`。构造器初始化后 `initSampleBooks()` 加载 B001–B009。`addBook` 检查 null/重复后同步加入三结构；`deleteBook` 仅允许可借图书并同步三处移除；`findBookById` 走 `Map.get`；`getAvailableBooks`/`getBorrowedBooks`/`getBooksBorrowedByUser` 用 Stream 返回新 `List`，后者按 `Book::getDueDate` 升序；`getBookCount` 返回列表大小；`borrowBook`/`returnBook` 委托 `Book`；`displayStatistics` 输出总图书、可借、已借与“泛型容器中的图书数量”。
+- **`UserManager`**：字段 `List<User> userList`、`Map<String, User> userIdIndex`、`GenericContainer<User> userContainer`；私有 `initSampleUsers()` 加载 L001、T001、T002、S001、S002、S003。`addUser` 检查 null/重复并同步三结构；`deleteUser` 拒绝 `borrowedCount > 0` 并同步移除；`findUserById` 走 `Map.get`；`searchUsersByName` 对关键词 `trim().toLowerCase(Locale.ROOT)` 后 Stream `contains`，空关键词返回空列表；`getUsersByType` `trim` + `equalsIgnoreCase`；`updateUser` 校验姓名后 `setName(trim)`；`getUsers` 返回 `new ArrayList<>(userList)` 快照；`displayStatistics` 输出总用户、学生、教师、管理员与“泛型容器中的用户数量”。
+- **`TreeSet` 演示**：`UserManager.demonstrateTreeSet()` 使用 `new TreeSet<>(Comparator.comparing(User::getName))`，`addAll(userList)` 后按姓名自然顺序编号输出，末尾打印 `TreeSet 去重后用户数量: N`；比较器只比较姓名，同名用户会被视为重复；不修改 `userList`。管理员菜单用户管理新增选项 `5. TreeSet 姓名排序演示`。
+- **`util.GenericContainer<T>`**：内部 `ArrayList<T>`；构造器 `Objects.requireNonNull(name, "容器名称不能为空")`；`add(T)` 拒绝 null、允许重复；`remove(T)` 拒绝 null、删除首个 equals 匹配；`size()`、`getName()`；`getElements()` 返回 `new ArrayList<>(elements)` 快照。只负责通用容器职责，不混入业务规则。
+- **业务层 `LibraryService`**：字段仍只有两个管理类；查询方法签名改为 `List<Book>`/`List<User>`；新增 `demonstrateUserTreeSet()` 委托；原有登录 `trim`/空值、借阅资格预检（拒绝 null 用户/管理员/达到上限）、仅本人归还、删除当前操作人保护、系统统计组合保持。
+- **表现层**：`Menu` 的查询变量由数组改为 `List`；重复添加提示改为“添加失败：图书编号已存在！”/“添加失败：用户编号已存在！”；统计输出容器数量；管理员用户管理新增 `5`；`LibrarySystem` 启动标题改“简易图书馆管理系统实训3”。`pom.xml` 版本 `0.3.0-stage3`，主类 `app.LibrarySystem`，无新增依赖。
+- **模型兼容**：`Book`、`User`、`Student`、`Teacher` 未改业务规则；`Librarian` 仅更新注释；阶段 1 的 56 个模型测试原样通过。
+
+### 7.3 测试与验证结果（2026-12-20）
+
+- `mvn -B clean package`：**Tests run: 143, Failures: 0, Errors: 0, Skipped: 0，BUILD SUCCESS**（日志 `_work/stage3-package.log`）。分布：model 56（BorrowRule 15、Librarian 11、LibraryItem 11、OverdueFine 10、User 9）；`BookManagerTest` 14；`UserManagerTest` 15；`MenuTest` 33；`LibrarySystemTest` 2；`LibraryServiceTest` 14；`LayeringTest` 4；`GenericContainerTest` 5。阶段 2 基线 134，阶段 3 调整后净增 9。
+- 首轮 `mvn -B test`（`_work/stage3-test1.log`）142 个测试中 2 个失败：`LibrarySystemTest.startWithScriptedExit` 仍断言旧标题“实训2”，已改为“实训3”；`BookManagerTest.deleteBookSyncsStructuresAndProtectsBorrowedBooks` 期望删除后可用 8 本，实际 9 本中 B006 已借出、B001 删除后可借 7 本，已修正期望。随后新增 TreeSet 菜单测试（输入 `1,L001,2,5,0,0,0`，断言标题、去重 6 人、原用户数不变），最终 143 个全绿。
+- 构建产物 `target/library-0.3.0-stage3.jar` **42,087 字节**，纯 JDK 可执行。
+- 四组脚本化 JAR 演示（`_work/stage3-demo-{browse,student,admin,invalid}-output.txt` / `-error.txt`）均 `exit=0`、stderr 为空、中文正常：
+  - 浏览：主菜单 `2` 显示 9 本图书后退出；
+  - 学生借还：`S001` 登录 → 借 `B001` 成功，应还日期 `2027-02-18` → 查看我的借阅 1 本 → 归还成功 → 再次查看为空 → 登出退出；
+  - 管理员维护：`L001` 登录 → 添加/删除 `B100` → 用户管理 `5` 查看 TreeSet 排序演示（6 人，按姓名自然顺序）→ 添加/删除 `S010` → 用户统计 7→6 → 系统统计图书 9/可借 9/已借 0、用户 6、容器数量 9/6 → 登出退出；
+  - 非法输入：`abc` 提示“请输入有效的数字: ”后重试 → `9` 提示无效选择 → 登录 `S999` 提示“登录失败：未找到该用户！” → 正常退出。
+
+### 7.4 文档与交付状态
+
+- 重写 `README.md` 为阶段 3 版本（`0.3.0-stage3`、143 测试、42,087 字节 JAR、三结构架构与 TreeSet 菜单说明）；新增 `docs/阶段3设计说明.md`；`docs/项目开发计划.md` 升为 v1.4，阶段 3 更新为已完成 WBS 与验收；重写 `docs/planning/task_plan.md`，更新本文件与 `docs/planning/progress.md`。
+- 阶段 3 代码、测试与文档已完成并验证；代码与测试提交 `9896c7b feat: implement stage 3 collections and generics`，文档单独提交后随 `main` 推送，`stage3-collections` 附注标签指向最终文档提交并推送核验（详见 `progress.md`）。
+- 后续阶段（异常、并发、整合）须先读取对应实训指导书，不提前实现；本阶段 143 个测试作为回归基线。

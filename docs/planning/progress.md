@@ -1,6 +1,6 @@
 # 进度日志
 
-> 当前状态（2026-12-20）：**实训 2「数据存储实现」已完成轻量三层版**——固定容量数组 + 字符串处理 + 控制台菜单 + `service.LibraryService` 业务层，134 个测试全部通过。此前按 JSON 持久化完成的版本是误读任务书的阶段性记录，已废弃并移除，仅保留在下文作历史说明。
+> 当前状态（2026-12-20）：**实训 3「集合优化与泛型应用」已完成**——`List` 主数据源 + `Map` 编号索引 + `TreeSet` 排序演示 + 自定义 `GenericContainer<T>`，保留轻量三层，143 个测试全部通过，版本 `0.3.0-stage3`。阶段 1、2 的规则与功能全部保持回归通过。
 
 ## 2026-12-19 · 阶段 0–1 启动
 
@@ -62,7 +62,26 @@
 - **文档**：重写 `README.md`、`docs/阶段2设计说明.md`（三层架构、职责、API、134 测试、78 新增、39 KB JAR、新日志与演示证据）；`docs/项目开发计划.md` 升为 v1.3（WBS 新增轻量三层增强，验收与回归基线更新）；重写 `docs/planning/task_plan.md`，更新 `findings.md` 第 6 节与本文件。
 - **Git 交付**：代码与测试提交 `752842a refactor(stage2): introduce lightweight service layer`；文档随后单独提交 `34e7fca docs: document stage 2 lightweight three-tier architecture`。首次推送时配置代理 `http://127.0.0.1:7897` 连接 GitHub 超时；检查发现 `verge-mihomo` 进程已退出、端口无监听。重新启动 Clash Verge 恢复代理后，`git push origin main` 成功，`stage2-storage` 附注标签强制更新到最终文档提交并推送成功，`git ls-remote origin main refs/tags/stage2-storage` 核验远端与本地一致，工作树干净。
 
+## 2026-12-20 · 阶段 3 集合优化与泛型应用：实现、验证与交付
+
+- **依据**：用户上传 `实训3.doc` 并要求“按阶段进行，现在是阶段3”。用 Word COM 提取正文到 `_work/stage3_guide.txt`（889 行），另导出 3 张表文本逐条核对。要求：使用 `List` 存储、`Map` 编号索引、`Set` 排序去重（可选演示）、泛型容器与集合操作优化；未要求续借/借阅历史/持久化/异常/并发，不提前实现。
+- **泛型容器**：新增 `src/main/java/util/GenericContainer.java`（泛型类 `GenericContainer<T>`）：`ArrayList<T>` 存储；名称 `null` 抛 NPE；`add` 拒绝 null、允许重复；`remove` 删除首个 equals 匹配；`size`、`getName`、`getElements` 快照。
+- **`manager.BookManager`**：重写为 `List<Book> bookList`、`Map<String, Book> bookIdIndex`、`GenericContainer<Book> bookContainer`；三结构在增删时同步；保留 9 本示例图书、借还委托、删除保护、格式化与统计；查询改为 Stream 返回新 `List`，按用户查询仍按应还日期升序；统计输出“泛型容器中的图书数量”。
+- **`manager.UserManager`**：重写为 `List<User> userList`、`Map<String, User> userIdIndex`、`GenericContainer<User> userContainer`；保留 6 个示例用户、改名校验、删除保护、格式化与统计；Stream 姓名模糊搜索（trim+小写+contains）与类型筛选；新增 `demonstrateTreeSet()`：`TreeSet<User>` + `Comparator.comparing(User::getName)` 排序去重，不改变原列表；统计输出“泛型容器中的用户数量”。
+- **业务层**：`service.LibraryService` 查询方法签名改为 `List`，新增 `demonstrateUserTreeSet()` 委托；字段仍只持有两个管理类；登录、借阅资格、仅本人归还、删除当前操作人保护、统计组合保持。
+- **表现层**：`ui.Menu` 查询改用 `List`；管理员用户管理新增 `5. TreeSet 姓名排序演示`；重复添加提示去除容量上限；统计文案更新；`app.LibrarySystem` 启动标题改为“简易图书馆管理系统实训3”。`pom.xml` 版本 `0.3.0-stage3`，主类 `app.LibrarySystem`，无新增依赖。`model` 行为不变，`Librarian` 仅注释更新。
+- **测试**：`BookManagerTest` 14、`UserManagerTest` 15、`MenuTest` 33、`LibrarySystemTest` 2、`LibraryServiceTest` 14、`LayeringTest` 4、`GenericContainerTest` 5、model 56，共 **143 个**。新增/适配覆盖：三结构同步、可超旧容量 100/50、Map 查找、Stream 查询快照隔离、TreeSet 排序去重不改原列表、TreeSet 菜单入口、泛型容器不同元素类型、分层字段类型检查。
+- **首轮失败与修正**：`mvn -B test` 首轮 142 个中 2 个失败（`LibrarySystemTest` 旧标题“实训2”；`BookManagerTest` 删除后可用数应为 7 而非 8），修正断言并新增 TreeSet 菜单测试后，最终 143 个全绿。
+- **最终测试**：`mvn -B clean package` → `Tests run: 143, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`（`_work/stage3-package.log`）；`target/library-0.3.0-stage3.jar` 42,087 字节。
+- **四组 JAR 演示**（`_work/stage3-demo-{browse,student,admin,invalid}-output.txt` / `-error.txt`，全部 exit 0、stderr 为空）：
+  1. 浏览：显示 9 本图书后退出；
+  2. 学生借还：`S001` 借 `B001` 成功，应还 `2027-02-18`，查看我的借阅，归还成功，再次查看为空，登出退出；
+  3. 管理员维护：`L001` 添加/删除 `B100`，用户管理 `5` TreeSet 演示 6 人，添加/删除 `S010`，用户统计 7→6，系统统计容器图书 9/用户 6，登出退出；
+  4. 非法输入：`abc` 提示重试、`9` 提示无效、`S999` 提示未找到，正常退出。
+- **文档**：重写 `README.md`；新增 `docs/阶段3设计说明.md`；`docs/项目开发计划.md` 升为 v1.4（阶段 3 已完成 WBS、验收与证据）；重写 `docs/planning/task_plan.md`；更新 `docs/planning/findings.md` 第 7 节与本文件。
+- **Git 交付**：审查 `git status` / `git diff --check` 后分两步提交——代码与测试 `9896c7b feat: implement stage 3 collections and generics`，文档单独提交 `docs: document stage 3 collections and generics`；推送 `main`，创建并推送附注标签 `stage3-collections` 指向最终文档提交，并用 `git ls-remote` 核验远端 `main` 与标签指向一致，工作树干净。
+
 ## 下一步（待用户提供阶段指导书后开始）
 
-- **实训 3**：先读取对应 `.doc` 指导书再实施，不提前假设为集合/泛型/续借/历史等具体内容。
-- **后续阶段**：按各自指导书执行异常处理、并发、系统整合与报告；课程最终提交物另含 Word 课程设计报告与 5–8 分钟 MP4 演示视频（当前阶段未开始）。
+- **实训 4**：先读取《实训4.doc》指导书再实施异常处理与系统健壮性，不提前假设具体内容；本阶段 143 个测试作为回归基线。
+- **后续阶段**：按各自指导书执行并发、系统整合与报告；课程最终提交物另含 Word 课程设计报告与 5–8 分钟 MP4 演示视频（当前阶段未开始）。

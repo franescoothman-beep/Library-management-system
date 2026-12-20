@@ -10,83 +10,80 @@
 
 ## 当前阶段
 
-**实训 2：数据存储实现** —— ✅ 已完成并升级为**轻量三层**（2026-12-20，里程碑 `stage2-storage` 更新为三层版）；下一步：等待用户提供实训 3 要求后再开始。
+**实训 3：集合优化与泛型应用** —— ✅ 已完成（2026-12-20，版本 `0.3.0-stage3`，里程碑 `stage3-collections`，143 个测试通过）；下一步等待用户提供《实训4.doc》后开展异常处理与系统健壮性。
 
-> 阶段 2 任务书要求“使用数组和字符串实现基础数据管理功能”，验收类为 `BookManager`、`UserManager`、`Menu`、`LibrarySystem`。最终架构为 `app/ui → service.LibraryService → manager.BookManager/UserManager → model`：数组仍由两个管理类直接持有，`LibraryService` 只负责业务协调，表现层不依赖 `manager` 包。此前误按 JSON 文件持久化实现的版本已全部移除，不再属于交付内容。
+> 阶段 3 任务书要求使用集合与泛型优化数据管理。最终架构保持轻量三层：`app/ui → service.LibraryService → manager.BookManager/UserManager → model`。数据层由固定数组升级为 `List` 主数据源 + `Map` 编号索引 + 自定义 `GenericContainer<T>`；`TreeSet` 作为可选排序去重演示接入管理员菜单。没有提前实现续借、借阅历史、持久化、异常体系或并发。
 
 ## 阶段清单
 
 - [x] 阶段 0：任务分析、六阶段计划、仓库与工程初始化
 - [x] 阶段 1：项目基础框架搭建（`model` 层：LibraryItem / Book / User 体系 / 接口 / 枚举 / 规则 / 测试 / 演示 / 文档；56 个测试）
-- [x] 阶段 2：数据存储实现（数组与字符串：`BookManager`、`UserManager`、`LibraryService`、`Menu`、`LibrarySystem`；134 个测试通过）
-- [ ] 阶段 3：集合优化与泛型应用（按后续《实训3》指导书执行）
+- [x] 阶段 2：数据存储实现（数组与字符串：`BookManager`、`UserManager`、`LibraryService`、`Menu`、`LibrarySystem`；轻量三层；134 个测试通过）
+- [x] 阶段 3：集合优化与泛型应用（`List`/`Map`/`TreeSet`、`GenericContainer<T>`、Stream 查询统计；143 个测试通过）
 - [ ] 阶段 4：异常处理与系统健壮性（按后续《实训4》指导书执行）
 - [ ] 阶段 5：多线程与并发处理（按后续《实训5》指导书执行）
 - [ ] 阶段 6：系统整合、界面优化与项目报告撰写（按后续《实训6》指导书执行；Word 报告、5–8 分钟 MP4、`v1.0.0`）
 
-## 实训 1 子任务（已完成）
+## 已完成阶段摘要
 
-- [x] 1-1 研读 `实训1.doc` 与评分表，输出《项目开发计划》
-- [x] 1-2 初始化 Maven 工程 `library` 与包 `model`
-- [x] 1-3 实现 `LibraryItem`、`BookCategory`、`IBorrowable`、`IReturnable`
-- [x] 1-4 实现 `Book`（借阅、归还、逾期、罚款规则）
-- [x] 1-5 实现 `User`、`Student`、`Teacher`、`Librarian`
-- [x] 1-6 编写 JUnit 5 单元测试与 `Stage1Demo` 演示程序
-- [x] 1-7 本地构建、打包、运行演示，56 个测试通过
-- [x] 1-8 完善 README、阶段 1 设计说明，提交推送，打 `stage1-framework` 标签
+### 阶段 1（`stage1-framework`）
 
-## 实训 2 子任务（按《实训2.doc》实现并升级为轻量三层，2026-12-20 完成）
+- [x] 实现 `LibraryItem`、`BookCategory`、`IBorrowable`、`IReturnable`、`Book`、`User`、`Student`、`Teacher`、`Librarian`
+- [x] 实现借期、借阅上限、逾期与 `BigDecimal` 罚款规则；`Book` 借还时同步 `User.borrowedCount`
+- [x] 56 个模型测试通过；`Stage1Demo` 演示正常；README、阶段 1 设计说明、标签已交付
 
-- [x] 2-1 提取并研读《实训2.doc》正文、任务与示例代码，核对出旧实现偏离指导书（误做 JSON 持久化）
-- [x] 2-2 实现 `manager.BookManager`：`Book[100]`、9 本示例图书、添加/删除/查找、可借/已借/按用户查询与应还日期排序、借还、格式化、统计
-- [x] 2-3 实现 `manager.UserManager`：`User[50]`、6 个示例用户、添加/删除/查找/改名、姓名模糊搜索、按类型筛选、格式化、统计
-- [x] 2-4 模型衔接：`User.setName`；`Book` 移除旧 JSON 恢复方法；`Librarian` 注释更新；阶段 1 规则与 56 个测试保持不变
-- [x] 2-5 实现 `ui.Menu`（主菜单/登录/学生教师菜单/管理员菜单/图书管理/用户管理/系统统计、取消与校验、EOF 退出）与 `app.LibrarySystem` 入口
-- [x] 2-6 清理旧 JSON 实现：删除 `repository`、旧 `service`、`ui.Stage2Demo`、Gson/shade、旧数据与旧测试；`pom.xml` 版本 `0.2.0-stage2`、主类 `app.LibrarySystem`、无运行期依赖
-- [x] 2-7 数组版新增 62 个测试（BookManager 14、UserManager 14、Menu 32、LibrarySystem 2），阶段 2 累计 118 个测试通过
-- [x] 2-8 新增 `service.LibraryService` 业务层：登录规范化、借阅资格预检、仅本人归还、删除当前操作人保护、系统统计汇总；只持有两个管理类，不访问数组字段
-- [x] 2-9 重构 `ui.Menu`、`app.LibrarySystem` 与 `MenuTest`：表现层构造器与字段只依赖 `LibraryService`；`LibrarySystem` 作为组合根在构造器局部创建管理类
-- [x] 2-10 新增 16 个测试（`LibraryServiceTest` 13、`LayeringTest` 3），阶段 2 累计 **78 个**新增测试，总计 **134 个**全部通过
-- [x] 2-11 `mvn -B clean verify` 全绿（134 tests），生成 `target/library-0.2.0-stage2.jar`（39,585 字节）
-- [x] 2-12 四组脚本化控制台运行验证（浏览、学生借还、管理员维护、非法输入）均 exit 0、stderr 为空；修正脚本编码后中文输出正常
-- [x] 2-13 更新 README、阶段 2 设计说明、项目开发计划、planning 三文件，删除旧 `data/` 产物
-- [x] 2-14 审查改动并本地分步提交 `752842a`（代码与测试）、`34e7fca`（文档）；本地 `stage2-storage` 附注标签指向最终文档提交
-- [x] 2-15 重启已退出的代理进程后，推送 `main` 与更新后的 `stage2-storage` 标签到 `origin`，并用 `git ls-remote` 核验远端
+### 阶段 2（`stage2-storage`，数组与字符串 + 轻量三层）
+
+- [x] 按《实训2.doc》实现 `BookManager`（`Book[100]`）、`UserManager`（`User[50]`）、`Menu`、`LibrarySystem`
+- [x] 实现增删查改、字符串搜索/格式化、统计、借还、角色菜单、取消/空值/EOF 处理
+- [x] 新增 `service.LibraryService` 作为业务层；`Menu`/`LibrarySystem` 不依赖 `manager` 包
+- [x] 134 个测试全部通过；四组 JAR 演示 exit 0、stderr 为空；文档、提交、`main` 与标签已推送并核验
+
+## 实训 3 子任务（按《实训3.doc》完成，2026-12-20）
+
+- [x] 3-1 提取《实训3.doc》正文与表格，确认要求：`List`/`Map`/`Set`、泛型、集合优化；续借/借阅历史等未被要求，不提前实现
+- [x] 3-2 新增 `util.GenericContainer<T>`：`add`/`remove`/`size`/`getName`/`getElements` 快照；名称 null 抛 NPE，元素 null 拒绝，允许重复，`remove` 删首个 equals 匹配
+- [x] 3-3 重写 `manager.BookManager`：`List<Book> bookList` 主数据源、`HashMap<String, Book> bookIdIndex` 索引、`GenericContainer<Book> bookContainer`；三结构同步；9 本示例图书；Stream 可借/已借/按用户查询与应还日期升序；删除保护；统计输出容器数量
+- [x] 3-4 重写 `manager.UserManager`：`List<User> userList`、`HashMap<String, User> userIdIndex`、`GenericContainer<User> userContainer`；6 个示例用户；Stream 姓名模糊搜索（trim+小写+contains）与类型筛选；改名校验；删除保护；`TreeSet` 按姓名排序去重演示且不改原列表
+- [x] 3-5 迁移 `service.LibraryService`：字段仍只有两个管理类；查询返回 `List`；新增 `demonstrateUserTreeSet()`；原有登录、借阅资格、仅本人归还、删除当前操作人保护、统计组合保持
+- [x] 3-6 迁移 `ui.Menu`、`app.LibrarySystem`：菜单改用 `List`；管理员用户管理新增 `5. TreeSet 姓名排序演示`；重复提示去除容量上限；统计改显示泛型容器数量；标题改为实训 3
+- [x] 3-7 模型兼容：`Book`、`User`、`Student`、`Teacher` 行为不变；`Librarian` 注释更新；阶段 1 模型 56 个测试原样通过
+- [x] 3-8 测试适配与扩充：`BookManagerTest` 14、`UserManagerTest` 15、`MenuTest` 33、`LibraryServiceTest` 14、`LayeringTest` 4、`LibrarySystemTest` 2、`GenericContainerTest` 5、model 56，共 **143 个**全部通过
+- [x] 3-9 构建与演示：`mvn -B clean package` 成功，`target/library-0.3.0-stage3.jar` 42,087 字节；浏览、学生借还、管理员维护（含 TreeSet 演示）、非法输入四组 JAR 演示 exit 0、stderr 为空
+- [x] 3-10 文档：重写 README，新增 `docs/阶段3设计说明.md`，更新 `docs/项目开发计划.md`（v1.4）、`findings.md`、`progress.md` 与本文件
+- [x] 3-11 Git 交付：审查改动后代码与测试提交 `9896c7b`、文档单独提交；推送 `main`、创建并推送附注标签 `stage3-collections`、用 `git ls-remote` 核验远端一致
 
 ## 关键决策
 
-- 仓库初始为空：在 `Library-management-system/` 中从零搭建；`main` 始终可运行，每阶段完成后推送并打标签。
-- 包名严格使用指导书要求的顶层包 `model`；阶段 2 新增 `manager`、`service`、`ui`、`app` 包。
-- 教师最大借阅量指导书未给出，取 **10**（高于学生的 5）。
-- 期刊借阅天数指导书未单列：按角色默认（教师 60 天、学生 30 天）。
-- 未指定分类（`category == null`）：按默认规则，教师 60 天 / 学生 30 天，罚款 0.5 元/天。
-- 罚款金额用 `BigDecimal` 计算并保留两位小数（`HALF_UP`）；`Date` 对外防御性拷贝。
-- 借阅/归还由 `Book` 同步维护 `User.borrowedCount`，业务层、数据层和菜单不重复调整计数。
-- `Librarian` 保留阶段 1 的内存目录 `managedBooks` 以兼容原指导书与回归测试；阶段 2 系统馆藏由 `BookManager` 的数组统一管理。
-- **阶段 2 严格按《实训2.doc》**：使用固定容量数组（图书 100、用户 50）与字符串处理，数据只存在内存，不引入 JSON、数据库、Gson、Spring/MyBatis。
-- **轻量三层最终方案**：`app.LibrarySystem` / `ui.Menu`（表现）→ `service.LibraryService`（业务协调）→ `manager.BookManager` / `manager.UserManager`（数据层，直接持有数组）→ `model`（领域规则）。不把数组搬进 Repository，避免与任务书要求冲突。
-- 内部数组与计数器私有，所有访问经公开方法；返回的图书/用户数组均为新数组副本；删除前移元素并清空末尾，保持有效区间连续。
-- 菜单按角色分流：仅管理员可进入图书/用户管理与系统统计；学生/教师只能借阅、归还、查看自己的借阅；管理员不可删除当前登录账户或仍有借阅的用户，不可删除已借出图书。
-- 输入处理：`Scanner.nextLine()` + `trim()`；非数字提示后重试；无效菜单提示；EOF 使用哨兵值让所有菜单正常退出。
-- 阶段 2 不提前加锁/自定义异常体系/集合泛型：分别留待后续阶段按指导书处理。
+- 仓库位于 `Library-management-system/`；`main` 始终可运行，每阶段完成后推送并打标签。
+- 包名严格使用指导书要求的顶层包 `model`；阶段 2 新增 `manager`、`service`、`ui`、`app`；阶段 3 新增 `util`。
+- 教师最大借阅量指导书未给出，取 **10**（高于学生的 5）；期刊借期按角色默认（教师 60 天、学生 30 天）；未指定分类按角色默认，罚款 0.5 元/天。
+- 罚款金额用 `BigDecimal` 计算并保留两位小数（`HALF_UP`）；`Date` 对外防御性拷贝；借阅/归还由 `Book` 同步维护 `User.borrowedCount`。
+- `Librarian` 保留阶段 1 的内存目录 `managedBooks` 以兼容原指导书与回归测试；系统馆藏由 `BookManager` 统一管理。
+- **阶段 2 严格按《实训2.doc》**：使用固定容量数组（图书 100、用户 50）与字符串处理，数据只存在内存；轻量三层为 `app/ui → service → manager → model`。
+- **阶段 3 严格按《实训3.doc》**：`BookManager`/`UserManager` 以 `List` 为主数据源、`Map` 为编号索引、`GenericContainer<T>` 为可选泛型容器；不再有固定容量与数组计数；保留轻量三层，不引入 Spring/Repository/数据库。
+- 集合字段全部 `private final`；`List`/`Map`/`GenericContainer` 保存同一批对象引用，增删同步维护；查询返回新 `List`，不暴露内部集合。
+- `TreeSet` 只用于演示排序去重：`Comparator.comparing(User::getName)`，同名会被视为重复；不替换主列表、不改变原顺序。
+- 阶段 3 不提前加锁/自定义异常体系/持久化/续借/借阅历史，留待后续指导书。
 
 ## 遇到的错误与纠正
 
 | 错误 / 偏差 | 处理 |
 |---|---|
 | **阶段 2 初次实现误读任务书**：按“轻量三层 + JSON 持久化”完成并推送（87 测试），与《实训2.doc》要求的数组、字符串、四个类不符 | 用户上传《实训2.doc》并要求按阶段执行后，完整提取正文与示例；删除旧 `repository`/`service`/`Stage2Demo` 及旧测试、Gson/shade、`data/`，按指导书重写管理类、菜单与测试；重写文档，更正 `stage2-storage` 标签 |
-| 数组版完成后，用户确认需要恢复轻量三层 | 不恢复 JSON/Repository；按任务书保留管理类数组，新增 `LibraryService` 作为业务层，表现层只依赖业务层；补业务层与分层反射测试，同步文档并更新标签 |
+| 数组版完成后，用户确认需要恢复轻量三层 | 不恢复 JSON/Repository；保留管理类数组，新增 `LibraryService` 业务层，表现层只依赖业务层；补业务层与分层反射测试，更新文档与标签 |
 | `LayeringTest` 编译错误：`未报告的异常 java.lang.NoSuchMethodException` | 测试方法 `throws` 补上 `NoSuchMethodException`，重跑通过 |
-| Windows PowerShell 5.1 启动演示脚本报 `ArgumentList`/`StandardInputEncoding` 不存在 | 改用 `$psi.Arguments` 与标准输入流写字节；Java 默认 GBK 输出导致乱码后，追加 `-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8` 重跑，四组输出正常 |
-| `git diff --check` 报告设计说明第 3–4 行行尾空格 | 去除 Markdown 硬换行尾随空格后重新检查通过 |
+| Windows PowerShell 5.1 启动演示脚本报 `ArgumentList`/`StandardInputEncoding` 不存在 | 改用 `$psi.Arguments` 与标准输入流写字节；Java 默认 GBK 输出导致乱码后，追加 `-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8` 重跑，输出正常 |
+| 阶段 3 首轮 `mvn -B test`：142 个测试中 2 个断言失败 | ① `LibrarySystemTest` 旧标题期望“实训2”，实际已改“实训3”，更新断言；② `BookManagerTest.deleteBookSyncsStructuresAndProtectsBorrowedBooks` 期望可借 8 本，实际删除 B001 且 B006 已借出后为 7 本，更新断言；重跑 143 个全部通过 |
+| 阶段 3 菜单新增 TreeSet 入口后需同步验证 | 新增 `MenuTest.adminTreeSetDemoFromUserManagement`（输入 `1,L001,2,5,0,0,0`），断言标题、去重人数 6、原用户数不变；`MenuTest` 33 个通过 |
+| `git diff --check` 报告设计说明行尾空格 | 去除 Markdown 硬换行尾随空格后重新检查通过 |
 | `Format-Hex -Count` 参数不存在（Windows PowerShell 5.1） | 改用 `[System.IO.File]::ReadAllBytes` 读取文件头 |
-| 阶段 1 的 Word COM 转换/中文路径处理问题 | 使用 python-docx 解析已转换 docx；阶段 2 用 Word COM 提取 `实训2.doc` 文本到 `_work/` |
-| `git init` stderr 警告在 `$ErrorActionPreference='Stop'` 下被当作终止错误 | 改用 `Continue` 并检查 `$LASTEXITCODE` |
-| 系统 PATH 无 `mvn`；曾误用不存在的 Maven 路径 | 使用 `C:\Users\Oct-2\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd`；日志写入 `_work/` 并检查退出码 |
-| 数组版首轮 `mvn test`：3 个新增测试断言未通过 | 逐项核对测试期望与实际提示/行为，修正后重跑；最终 134 个测试全部通过（见 `progress.md`） |
+| 阶段 1 的 Word COM 转换/中文路径处理问题 | 使用 python-docx 解析已转换 docx；阶段 2/3 用 Word COM 提取 `.doc` 文本到 `_work/` |
+| 系统 PATH 无 `mvn` | 使用 `C:\Users\Oct-2\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd`；日志写入 `_work/` 并检查退出码 |
+| 阶段 2 推送时本地代理无监听导致超时 | 重新启动 Clash Verge 恢复 `127.0.0.1:7897` 代理后推送并核验成功 |
 
 ## 后续阶段待办（滚动更新）
 
 - 每个阶段开始前：先完整提取对应指导书并逐条列出验收点，再更新本计划、`findings.md` 与 `progress.md`，不要凭阶段名称推测内容。
-- 阶段 3（待用户提供《实训3》）：集合优化与泛型应用；在现有 `BookManager`/`UserManager` 基础上按指导书演进，保留 134 个测试作为回归基线。
-- 阶段 4：异常处理与系统健壮性；阶段 5：多线程与并发处理；阶段 6：整合、界面优化、Word 报告、5–8 分钟 MP4、`v1.0.0` 与 ZIP 发布。
+- 阶段 4：等待《实训4.doc》，按指导书开展异常处理与系统健壮性；本阶段 143 个测试作为回归基线。
+- 阶段 5：多线程与并发处理；阶段 6：整合、界面优化、Word 报告、5–8 分钟 MP4、`v1.0.0` 与 ZIP 发布。
