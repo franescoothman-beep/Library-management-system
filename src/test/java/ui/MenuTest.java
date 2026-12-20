@@ -253,14 +253,27 @@ class MenuTest {
         assertTrue(output.contains("总图书数量: 9"));
         assertTrue(output.contains("可借阅图书: 9"));
         assertTrue(output.contains("已借出图书: 0"));
-        assertTrue(output.contains("可用容量: 91"));
+        assertTrue(output.contains("泛型容器中的图书数量: 9"));
         assertTrue(output.contains("总用户数量: 6"));
         assertTrue(output.contains("学生用户: 3"));
         assertTrue(output.contains("教师用户: 2"));
         assertTrue(output.contains("管理员: 1"));
-        assertTrue(output.contains("可用容量: 44"));
+        assertTrue(output.contains("泛型容器中的用户数量: 6"));
         assertTrue(output.contains("用户 管理员 已登出！"));
         assertTrue(output.contains("感谢使用图书馆管理系统，再见！"));
+    }
+
+    @Test
+    @DisplayName("管理员可在用户管理子菜单选择 TreeSet 姓名排序演示，原用户列表不受影响")
+    void adminTreeSetDemoFromUserManagement() {
+        String output = runMenu(input("1", "L001", "2", "5", "0", "0", "0"));
+        assertTrue(output.contains("5. TreeSet 姓名排序演示"));
+        assertTrue(output.contains("=== TreeSet 按姓名排序演示 ==="));
+        assertTrue(output.contains("TreeSet 去重后用户数量: 6"));
+        assertTrue(output.contains("张教授"));
+        assertTrue(output.contains("李小红"));
+        assertEquals(6, userManager.getUsers().size(), "TreeSet 演示不应改变原始用户列表");
+        assertTrue(output.contains("用户 管理员 已登出！"));
     }
 
     @Test
@@ -301,7 +314,7 @@ class MenuTest {
     void adminAddBookRejectsDuplicateId() {
         String output = runMenu(input("1", "L001", "1", "1",
                 "B001", "重复书", "作者", "ISBN", "1", "0", "0", "0"));
-        assertTrue(output.contains("添加失败：图书数量已达上限或图书编号已存在！"));
+        assertTrue(output.contains("添加失败：图书编号已存在！"));
         assertEquals(9, bookManager.getBookCount());
         assertEquals("Java编程思想", bookManager.findBookById("B001").getTitle());
     }
@@ -405,7 +418,7 @@ class MenuTest {
                 "1", "1", "S021", "新同学", "",
                 "0", "0", "0"));
         assertTrue(output.contains("添加失败：用户类型编号无效！"));
-        assertTrue(output.contains("添加失败：用户数量已达上限或用户编号已存在！"));
+        assertTrue(output.contains("添加失败：用户编号已存在！"));
         assertTrue(output.contains("添加失败：姓名不能为空！"));
         assertTrue(output.contains("添加失败：学号不能为空！"));
         assertEquals(6, userManager.getUserCount());
@@ -423,7 +436,7 @@ class MenuTest {
         assertTrue(output.contains("=== 用户统计信息 ==="));
         assertTrue(output.contains("总用户数量: 6"));
         assertTrue(output.contains("学生用户: 3"));
-        assertTrue(output.contains("可用容量: 44"));
+        assertTrue(output.contains("泛型容器中的用户数量: 6"));
         assertNull(userManager.findUserById("S010"));
         assertEquals(6, userManager.getUserCount());
     }

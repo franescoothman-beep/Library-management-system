@@ -3,14 +3,19 @@ package manager;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import model.Librarian;
 import model.Student;
@@ -18,9 +23,11 @@ import model.Teacher;
 import model.User;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import util.GenericContainer;
 
 /**
- * UserManager 数组管理、模糊搜索、类型筛选、更新、格式化与容量边界测试。
+ * UserManager 阶段3集合版测试：List/Map/GenericContainer 同步、Stream 模糊搜索与类型筛选、
+ * 更新、格式化、无固定容量增长及可选的 TreeSet 排序演示。
  */
 class UserManagerTest {
 
@@ -37,7 +44,7 @@ class UserManagerTest {
         return bytes.toString(StandardCharsets.UTF_8);
     }
 
-    private static Set<String> ids(User[] users) {
+    private static Set<String> ids(List<User> users) {
         Set<String> result = new HashSet<>();
         for (User user : users) {
             result.add(user.getId());
@@ -45,13 +52,33 @@ class UserManagerTest {
         return result;
     }
 
+    @SuppressWarnings("unchecked")
+    private static <T> T field(UserManager manager, String name) throws ReflectiveOperationException {
+        Field field = UserManager.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return (T) field.get(manager);
+    }
+
+    private static void assertStructuresInSync(UserManager manager, int expectedSize) throws ReflectiveOperationException {
+        List<User> list = field(manager, "userList");
+        Map<String, User> index = field(manager, "userIdIndex");
+        GenericContainer<User> container = field(manager, "userContainer");
+        assertEquals(expectedSize, list.size(), "userList 大小应同步");
+        assertEquals(expectedSize, index.size(), "userIdIndex 大小应同步");
+        assertEquals(expectedSize, container.size(), "userContainer 大小应同步");
+        for (User user : list) {
+            assertSame(user, index.get(user.getId()), "索引应引用同一 User 对象");
+            assertTrue(container.getElements().stream().anyMatch(item -> item == user), "泛型容器应包含同一引用");
+        }
+    }
+
     @Test
-    @DisplayName("构造时加载 6 个示例用户：1 管理员、2 教师、3 学生，容量固定 50")
-    void constructorLoadsSixSampleUsers() {
+    @DisplayName("构造时加载 6 个示例用户，List/Map/GenericContainer 三结构一致且无固定容量")
+    void constructorLoadsSixSampleUsers() throws Exception {
         UserManager manager = new UserManager();
         assertEquals(6, manager.getUserCount());
-        assertEquals(50, manager.getMaxUsers());
-        assertEquals(6, manager.getUsers().length);
+        assertEquals(6, manager.getUsers().size());
+        assertStructuresInSync(manager, 6);
 
         User librarian = manager.findUserById("L001");
         assertNotNull(librarian);
@@ -75,62 +102,72 @@ class UserManagerTest {
     }
 
     @Test
-    @DisplayName("添加用户：拒绝 null 与重复编号，合法用户追加成功")
-    void addUserRejectsNullAndDuplicateAndAddsValid() {
+    @DisplayName("添加用户：拒绝 null 与重复编号，合法用户追加并同步列表、索引和泛型容器")
+    void addUserRejectsNullAndDuplicateAndAddsValid() throws Exception {
         UserManager manager = new UserManager();
         assertFalse(manager.addUser(null));
         assertFalse(manager.addUser(new Student("S001", "重复编号", "STU999")));
+        assertStructuresInSync(manager, 6);
         assertTrue(manager.addUser(new Student("S010", "重复学号无妨", "STU010")),
                 "首次添加 S010 应成功");
 
         User added = new Student("S011", "新同学", "STU011");
         assertTrue(manager.addUser(added));
         assertEquals(8, manager.getUserCount());
-        assertTrue(added == manager.findUserById("S011"));
+        assertSame(added, manager.findUserById("S011"));
+        List<User> list = field(manager, "userList");
+        assertSame(added, list.get(list.size() - 1), "新用户应追加到列表末尾");
+        assertStructuresInSync(manager, 8);
         assertFalse(manager.addUser(new Teacher("S011", "重复", "TEA011")));
         assertEquals(8, manager.getUserCount());
+        assertStructuresInSync(manager, 8);
     }
 
     @Test
-    @DisplayName("用户数组容量边界：满 50 个后拒绝新增，删除一个后释放位置")
-    void arrayCapacityIsFiftyAndDeleteFreesSlot() {
+    @DisplayName("集合无固定容量：可超过旧的 50 个上限，仍能查找、删除与新增")
+    void collectionsGrowBeyondOldFixedCapacity() throws Exception {
         UserManager manager = new UserManager();
-        for (int i = 10; i <= 53; i++) {
+        for (int i = 10; i <= 123; i++) {
             assertTrue(manager.addUser(new Student(String.format("S%03d", i), "学生" + i, "STU" + i)),
                     "第 " + i + " 个用户应添加成功");
         }
-        assertEquals(50, manager.getUserCount());
-        assertFalse(manager.addUser(new Student("S099", "超出容量", "STU099")));
-        assertEquals(50, manager.getUserCount());
+        assertEquals(120, manager.getUserCount());
+        assertStructuresInSync(manager, 120);
+        assertNotNull(manager.findUserById("S123"));
 
         assertTrue(manager.deleteUser("S010"));
-        assertEquals(49, manager.getUserCount());
+        assertEquals(119, manager.getUserCount());
         assertNull(manager.findUserById("S010"));
-        assertTrue(manager.addUser(new Student("S099", "补位成功", "STU099")));
-        assertEquals(50, manager.getUserCount());
-        assertNotNull(manager.findUserById("S099"));
+        assertStructuresInSync(manager, 119);
+        assertTrue(manager.addUser(new Student("S124", "扩容后新增", "STU124")));
+        assertEquals(120, manager.getUserCount());
+        assertStructuresInSync(manager, 120);
+        assertNotNull(manager.findUserById("S124"));
     }
 
     @Test
-    @DisplayName("删除用户：后续元素前移，编号为空或不存在返回 false")
-    void deleteUserShiftsArrayAndHandlesMissing() {
+    @DisplayName("删除用户：同步移除列表、索引、容器元素；编号为空或不存在返回 false")
+    void deleteUserSyncsStructuresAndHandlesMissing() throws Exception {
         UserManager manager = new UserManager();
         assertFalse(manager.deleteUser(null));
         assertFalse(manager.deleteUser(""));
         assertFalse(manager.deleteUser("S999"));
+        assertStructuresInSync(manager, 6);
 
         assertTrue(manager.deleteUser("S001"));
         assertEquals(5, manager.getUserCount());
         assertNull(manager.findUserById("S001"));
-        User[] users = manager.getUsers();
-        assertEquals("S002", users[3].getId());
-        assertEquals("S003", users[4].getId());
+        List<User> users = manager.getUsers();
+        assertEquals("S002", users.get(3).getId());
+        assertEquals("S003", users.get(4).getId());
+        assertStructuresInSync(manager, 5);
         assertFalse(manager.deleteUser("S001"));
+        assertStructuresInSync(manager, 5);
     }
 
     @Test
     @DisplayName("仍有未归还图书的用户不能删除，归还后可删除")
-    void deleteUserRejectsBorrowedUser() {
+    void deleteUserRejectsBorrowedUser() throws Exception {
         UserManager manager = new UserManager();
         User student = manager.findUserById("S001");
         assertTrue(student.borrowItem());
@@ -138,12 +175,14 @@ class UserManagerTest {
         assertFalse(manager.deleteUser("S001"));
         assertNotNull(manager.findUserById("S001"));
         assertEquals(6, manager.getUserCount());
+        assertStructuresInSync(manager, 6);
 
         student.returnItem();
         assertEquals(0, student.getBorrowedCount());
         assertTrue(manager.deleteUser("S001"));
         assertNull(manager.findUserById("S001"));
         assertEquals(5, manager.getUserCount());
+        assertStructuresInSync(manager, 5);
     }
 
     @Test
@@ -157,54 +196,55 @@ class UserManagerTest {
     }
 
     @Test
-    @DisplayName("按姓名模糊搜索：中文子串、去首尾空白、忽略英文大小写，空关键词返回空数组")
+    @DisplayName("Stream 模糊搜索：中文子串、去首尾空白、忽略英文大小写，空关键词返回空列表")
     void searchUsersByNameFuzzyAndCaseInsensitive() {
         UserManager manager = new UserManager();
-        User[] xiao = manager.searchUsersByName("小");
-        assertEquals(3, xiao.length);
+        List<User> xiao = manager.searchUsersByName("小");
+        assertEquals(3, xiao.size());
         assertEquals(Set.of("S001", "S002", "S003"), ids(xiao));
 
-        User[] professors = manager.searchUsersByName("教授");
-        assertEquals(2, professors.length);
+        List<User> professors = manager.searchUsersByName("教授");
+        assertEquals(2, professors.size());
         assertEquals(Set.of("T001", "T002"), ids(professors));
 
-        User[] li = manager.searchUsersByName(" 李 ");
-        assertEquals(2, li.length);
+        List<User> li = manager.searchUsersByName(" 李 ");
+        assertEquals(2, li.size());
         assertEquals(Set.of("T002", "S002"), ids(li));
 
-        assertEquals(0, manager.searchUsersByName("不存在").length);
-        assertEquals(0, manager.searchUsersByName(null).length);
-        assertEquals(0, manager.searchUsersByName("").length);
-        assertEquals(0, manager.searchUsersByName("   ").length);
+        assertTrue(manager.searchUsersByName("不存在").isEmpty());
+        assertTrue(manager.searchUsersByName(null).isEmpty());
+        assertTrue(manager.searchUsersByName("").isEmpty());
+        assertTrue(manager.searchUsersByName("   ").isEmpty());
 
         assertTrue(manager.addUser(new Student("S010", "Alice", "STU010")));
-        User[] alice = manager.searchUsersByName("alice");
-        assertEquals(1, alice.length);
-        assertEquals("S010", alice[0].getId());
-        assertEquals(1, manager.searchUsersByName("ALI").length);
+        List<User> alice = manager.searchUsersByName("alice");
+        assertEquals(1, alice.size());
+        assertEquals("S010", alice.get(0).getId());
+        assertEquals(1, manager.searchUsersByName("ALI").size());
+        assertNotSame(alice, manager.searchUsersByName("alice"), "每次搜索应返回新列表");
     }
 
     @Test
-    @DisplayName("按类型筛选：STUDENT/TEACHER/LIBRARIAN，忽略大小写与首尾空白，非法类型返回空数组")
+    @DisplayName("Stream 类型筛选：STUDENT/TEACHER/LIBRARIAN，忽略大小写与首尾空白，非法类型返回空列表")
     void getUsersByTypeFilters() {
         UserManager manager = new UserManager();
-        User[] students = manager.getUsersByType("STUDENT");
-        assertEquals(3, students.length);
+        List<User> students = manager.getUsersByType("STUDENT");
+        assertEquals(3, students.size());
         assertEquals(Set.of("S001", "S002", "S003"), ids(students));
 
-        User[] teachers = manager.getUsersByType("TEACHER");
-        assertEquals(2, teachers.length);
+        List<User> teachers = manager.getUsersByType("TEACHER");
+        assertEquals(2, teachers.size());
         assertEquals(Set.of("T001", "T002"), ids(teachers));
 
-        User[] librarians = manager.getUsersByType("LIBRARIAN");
-        assertEquals(1, librarians.length);
-        assertEquals("L001", librarians[0].getId());
+        List<User> librarians = manager.getUsersByType("LIBRARIAN");
+        assertEquals(1, librarians.size());
+        assertEquals("L001", librarians.get(0).getId());
 
-        assertEquals(3, manager.getUsersByType("student").length);
-        assertEquals(2, manager.getUsersByType(" teacher ").length);
-        assertEquals(0, manager.getUsersByType("ADMIN").length);
-        assertEquals(0, manager.getUsersByType(null).length);
-        assertEquals(0, manager.getUsersByType("   ").length);
+        assertEquals(3, manager.getUsersByType("student").size());
+        assertEquals(2, manager.getUsersByType(" teacher ").size());
+        assertTrue(manager.getUsersByType("ADMIN").isEmpty());
+        assertTrue(manager.getUsersByType(null).isEmpty());
+        assertTrue(manager.getUsersByType("   ").isEmpty());
     }
 
     @Test
@@ -231,16 +271,17 @@ class UserManagerTest {
     }
 
     @Test
-    @DisplayName("getUsers 返回副本，修改返回数组不影响管理器内部状态")
+    @DisplayName("getUsers 返回新列表快照，修改返回列表不影响管理器内部状态")
     void getUsersReturnsDefensiveCopy() {
         UserManager manager = new UserManager();
-        User[] copy = manager.getUsers();
-        assertEquals(6, copy.length);
-        copy[0] = null;
-        copy[1] = null;
+        List<User> copy = manager.getUsers();
+        assertEquals(6, copy.size());
+        copy.set(0, null);
+        copy.clear();
         assertNotNull(manager.findUserById("L001"));
-        assertEquals(6, manager.getUsers().length);
-        assertNotNull(manager.getUsers()[0]);
+        assertEquals(6, manager.getUsers().size());
+        assertNotNull(manager.getUsers().get(0));
+        assertNotSame(copy, manager.getUsers());
     }
 
     @Test
@@ -263,8 +304,8 @@ class UserManagerTest {
     }
 
     @Test
-    @DisplayName("displayStatistics 输出总量、各类型数量与剩余容量")
-    void displayStatisticsCounts() {
+    @DisplayName("displayStatistics 用 Stream 统计各类型数量，并输出泛型容器数量而非容量")
+    void displayStatisticsCounts() throws Exception {
         UserManager manager = new UserManager();
         String output = capture(manager::displayStatistics);
         assertTrue(output.contains("=== 用户统计信息 ==="));
@@ -272,13 +313,15 @@ class UserManagerTest {
         assertTrue(output.contains("学生用户: 3"));
         assertTrue(output.contains("教师用户: 2"));
         assertTrue(output.contains("管理员: 1"));
-        assertTrue(output.contains("可用容量: 44"));
+        assertTrue(output.contains("泛型容器中的用户数量: 6"));
+        assertFalse(output.contains("可用容量"));
 
         assertTrue(manager.deleteUser("S001"));
         String afterDelete = capture(manager::displayStatistics);
         assertTrue(afterDelete.contains("总用户数量: 5"));
         assertTrue(afterDelete.contains("学生用户: 2"));
-        assertTrue(afterDelete.contains("可用容量: 45"));
+        assertTrue(afterDelete.contains("泛型容器中的用户数量: 5"));
+        assertStructuresInSync(manager, 5);
     }
 
     @Test
@@ -294,14 +337,15 @@ class UserManagerTest {
     }
 
     @Test
-    @DisplayName("清空全部用户后显示与统计不越界，容量恢复为 50")
-    void emptyManagerDisplayAndStatistics() {
+    @DisplayName("清空全部用户后显示与统计安全，三结构均为空")
+    void emptyManagerDisplayAndStatistics() throws Exception {
         UserManager manager = new UserManager();
         for (String id : new String[] {"L001", "T001", "T002", "S001", "S002", "S003"}) {
             assertTrue(manager.deleteUser(id));
         }
         assertEquals(0, manager.getUserCount());
-        assertEquals(0, manager.getUsers().length);
+        assertTrue(manager.getUsers().isEmpty());
+        assertStructuresInSync(manager, 0);
         String listOutput = capture(manager::displayAllUsers);
         assertTrue(listOutput.contains("当前没有用户"));
         String statsOutput = capture(manager::displayStatistics);
@@ -309,6 +353,41 @@ class UserManagerTest {
         assertTrue(statsOutput.contains("学生用户: 0"));
         assertTrue(statsOutput.contains("教师用户: 0"));
         assertTrue(statsOutput.contains("管理员: 0"));
-        assertTrue(statsOutput.contains("可用容量: 50"));
+        assertTrue(statsOutput.contains("泛型容器中的用户数量: 0"));
+        assertFalse(statsOutput.contains("可用容量"));
+    }
+
+    @Test
+    @DisplayName("可选 TreeSet 演示：按姓名升序、同名去重，不改变原始列表顺序")
+    void treeSetDemoSortsAndDeduplicatesWithoutChangingOriginalList() {
+        UserManager manager = new UserManager();
+        assertTrue(manager.addUser(new Student("S010", "Alice", "STU010")));
+        assertTrue(manager.addUser(new Student("S011", "Bob", "STU011")));
+        assertTrue(manager.addUser(new Student("S012", "同名学生", "STU012")));
+        assertTrue(manager.addUser(new Student("S013", "同名学生", "STU013")));
+        assertEquals(10, manager.getUserCount());
+
+        String output = capture(manager::demonstrateTreeSet);
+        assertTrue(output.contains("=== TreeSet 按姓名排序演示 ==="));
+        assertTrue(output.contains("TreeSet 去重后用户数量: 9"));
+        int aliceIndex = output.indexOf("Alice");
+        int bobIndex = output.indexOf("Bob");
+        int zhangIndex = output.indexOf("张教授");
+        assertTrue(aliceIndex >= 0 && bobIndex > aliceIndex, "英文姓名应按字典序 Alice 在 Bob 前");
+        assertTrue(zhangIndex > bobIndex, "ASCII 姓名应排在中文姓名之前");
+        assertEquals(1, countOccurrences(output, "同名学生"), "同名用户在 TreeSet 中只保留一个");
+        assertEquals(10, manager.getUserCount(), "演示不得修改原始数据");
+        assertEquals("L001", manager.getUsers().get(0).getId(), "演示不得改变原始列表顺序");
+        assertTrue(output.contains("S012") || output.contains("S013"), "同名去重保留先加入的同名学生");
+    }
+
+    private static int countOccurrences(String text, String target) {
+        int count = 0;
+        int from = 0;
+        while ((from = text.indexOf(target, from)) >= 0) {
+            count++;
+            from += target.length();
+        }
+        return count;
     }
 }

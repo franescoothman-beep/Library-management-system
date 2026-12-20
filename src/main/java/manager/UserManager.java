@@ -1,35 +1,45 @@
 package manager;
 
-import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
 import model.Librarian;
 import model.Student;
 import model.Teacher;
 import model.User;
+import util.GenericContainer;
 
 /**
- * 用户管理类：使用固定容量数组保存用户，并提供增删查、模糊搜索、类型筛选、更新与统计功能。
+ * 用户管理类（阶段3集合版）：使用 {@link ArrayList} 保存用户、{@link HashMap} 按编号索引，
+ * 提供增删查、Stream 模糊搜索与类型筛选、更新、统计，以及可选的 {@link TreeSet} 排序演示。
  *
- * <p>指导书要求：内部使用 {@code User[]}，最大容量固定为 50 个用户；
- * 所有访问均通过方法完成，外部不能直接访问数组字段。</p>
+ * <p>集合不设固定容量；主数据源 {@code userList} 与索引 {@code userIdIndex}、泛型容器
+ * {@code userContainer} 保存同一批用户对象的引用，每次增删同步更新三者。
+ * 所有集合字段私有，外部只能通过公有方法访问。</p>
  */
 public class UserManager {
 
-    /** 用户数组，存储用户信息。 */
-    private User[] users;
+    /** 主数据源：按加入顺序保存全部用户。 */
+    private final List<User> userList;
 
-    /** 当前用户数。 */
-    private int userCount;
+    /** 编号索引：用户 ID → User 对象引用，支持 O(1) 查找。 */
+    private final Map<String, User> userIdIndex;
 
-    /** 系统允许最大用户数。 */
-    private final int MAX_USERS = 50;
+    /** 可选泛型容器：与主数据源同步维护，用于演示泛型。 */
+    private final GenericContainer<User> userContainer;
 
     /**
-     * 构造用户管理器：创建数组并添加指导书给出的示例用户。
+     * 构造用户管理器：初始化集合与索引，并添加指导书给出的示例用户。
      */
     public UserManager() {
-        users = new User[MAX_USERS];
-        userCount = 0;
+        userList = new ArrayList<>();
+        userIdIndex = new HashMap<>();
+        userContainer = new GenericContainer<>("用户容器");
         initSampleUsers();
     }
 
@@ -49,117 +59,88 @@ public class UserManager {
     }
 
     /**
-     * 添加一个用户。
+     * 添加一个用户，并同步列表、编号索引与泛型容器。
      *
      * @param user 待添加用户
-     * @return 添加成功返回 true；用户为 null、数组已满或用户编号重复返回 false
+     * @return 添加成功返回 true；用户为 null 或用户编号重复返回 false
      */
     public boolean addUser(User user) {
-        if (user == null || userCount >= MAX_USERS) {
+        if (user == null || findUserById(user.getId()) != null) {
             return false;
         }
-        if (findUserById(user.getId()) != null) {
-            return false;
-        }
-        users[userCount] = user;
-        userCount++;
+        userList.add(user);
+        userIdIndex.put(user.getId(), user);
+        userContainer.add(user);
         return true;
     }
 
     /**
-     * 根据用户编号删除用户；仍有未归还图书的用户不允许删除。
+     * 根据用户编号删除用户，并同步列表、编号索引与泛型容器；
+     * 仍有未归还图书的用户不允许删除。
      *
      * @param userId 用户编号
      * @return 删除成功返回 true；未找到、编号为空或用户仍有借阅返回 false
      */
     public boolean deleteUser(String userId) {
-        int index = findUserIndexById(userId);
-        if (index == -1) {
+        User user = findUserById(userId);
+        if (user == null || user.getBorrowedCount() > 0) {
             return false;
         }
-        if (users[index].getBorrowedCount() > 0) {
-            return false;
-        }
-        for (int i = index; i < userCount - 1; i++) {
-            users[i] = users[i + 1];
-        }
-        users[userCount - 1] = null;
-        userCount--;
+        userList.remove(user);
+        userIdIndex.remove(user.getId());
+        userContainer.remove(user);
         return true;
     }
 
     /**
-     * 根据用户编号查找用户。
+     * 根据用户编号通过 HashMap 快速查找用户。
      *
      * @param userId 用户编号
      * @return 找到返回用户对象；未找到或编号为空返回 null
      */
     public User findUserById(String userId) {
-        int index = findUserIndexById(userId);
-        return index == -1 ? null : users[index];
-    }
-
-    /**
-     * 根据用户编号查找数组下标，供本类内部使用。
-     */
-    private int findUserIndexById(String userId) {
         if (userId == null) {
-            return -1;
+            return null;
         }
-        for (int i = 0; i < userCount; i++) {
-            if (users[i].getId().equals(userId)) {
-                return i;
-            }
-        }
-        return -1;
+        return userIdIndex.get(userId);
     }
 
     /**
      * 根据姓名模糊搜索用户（忽略大小写，去除关键词首尾空白）。
      *
      * @param name 姓名关键词
-     * @return 匹配用户数组；关键词为空或无匹配时返回长度为 0 的数组
+     * @return 匹配用户的新列表；关键词为空或无匹配时返回空列表
      */
-    public User[] searchUsersByName(String name) {
+    public List<User> searchUsersByName(String name) {
         if (name == null) {
-            return new User[0];
+            return new ArrayList<>();
         }
         String keyword = name.trim().toLowerCase(Locale.ROOT);
         if (keyword.isEmpty()) {
-            return new User[0];
+            return new ArrayList<>();
         }
-        User[] result = new User[userCount];
-        int count = 0;
-        for (int i = 0; i < userCount; i++) {
-            if (users[i].getName().toLowerCase(Locale.ROOT).contains(keyword)) {
-                result[count++] = users[i];
-            }
-        }
-        return Arrays.copyOf(result, count);
+        return userList.stream()
+                .filter(user -> user.getName().toLowerCase(Locale.ROOT).contains(keyword))
+                .collect(Collectors.toList());
     }
 
     /**
      * 根据用户类型筛选用户。
      *
      * @param userType 用户类型字符串，如 STUDENT、TEACHER、LIBRARIAN（忽略大小写）
-     * @return 匹配用户数组；类型为空或无匹配时返回长度为 0 的数组
+     * @return 匹配用户的新列表；类型为空或无匹配时返回空列表
      */
-    public User[] getUsersByType(String userType) {
+    public List<User> getUsersByType(String userType) {
         if (userType == null) {
-            return new User[0];
+            return new ArrayList<>();
         }
         String type = userType.trim();
         if (type.isEmpty()) {
-            return new User[0];
+            return new ArrayList<>();
         }
-        User[] result = new User[userCount];
-        int count = 0;
-        for (int i = 0; i < userCount; i++) {
-            if (users[i].getUserType().equalsIgnoreCase(type)) {
-                result[count++] = users[i];
-            }
-        }
-        return Arrays.copyOf(result, count);
+        return userList.stream()
+                .filter(user -> user.getUserType().equalsIgnoreCase(type))
+                .collect(Collectors.toList());
     }
 
     /**
@@ -185,15 +166,15 @@ public class UserManager {
      * 控制台格式化输出所有用户信息。
      */
     public void displayAllUsers() {
-        if (userCount == 0) {
+        if (userList.isEmpty()) {
             System.out.println("当前没有用户");
             return;
         }
         System.out.println("\n=== 所有用户列表 ===");
-        for (int i = 0; i < userCount; i++) {
-            System.out.println(formatUserInfo(users[i]));
+        for (User user : userList) {
+            System.out.println(formatUserInfo(user));
         }
-        System.out.println("共 " + userCount + " 个用户");
+        System.out.println("共 " + userList.size() + " 个用户");
     }
 
     /**
@@ -233,53 +214,55 @@ public class UserManager {
     }
 
     /**
-     * 控制台输出用户总量、各类型用户数量、剩余容量统计信息。
+     * 控制台输出用户总量、各类型用户数量与泛型容器中的用户数量。
      */
     public void displayStatistics() {
-        int studentCount = 0;
-        int teacherCount = 0;
-        int librarianCount = 0;
-        for (int i = 0; i < userCount; i++) {
-            switch (users[i].getUserType()) {
-                case "STUDENT":
-                    studentCount++;
-                    break;
-                case "TEACHER":
-                    teacherCount++;
-                    break;
-                case "LIBRARIAN":
-                    librarianCount++;
-                    break;
-                default:
-                    break;
-            }
-        }
+        long studentCount = userList.stream()
+                .filter(user -> "STUDENT".equals(user.getUserType()))
+                .count();
+        long teacherCount = userList.stream()
+                .filter(user -> "TEACHER".equals(user.getUserType()))
+                .count();
+        long librarianCount = userList.stream()
+                .filter(user -> "LIBRARIAN".equals(user.getUserType()))
+                .count();
         System.out.println("\n=== 用户统计信息 ===");
-        System.out.println("总用户数量: " + userCount);
+        System.out.println("总用户数量: " + userList.size());
         System.out.println("学生用户: " + studentCount);
         System.out.println("教师用户: " + teacherCount);
         System.out.println("管理员: " + librarianCount);
-        System.out.println("可用容量: " + (MAX_USERS - userCount));
+        System.out.println("泛型容器中的用户数量: " + userContainer.size());
     }
 
     /**
-     * 返回当前用户数组的副本（长度为 userCount），修改返回数组不影响管理器内部状态。
+     * 返回当前用户列表的快照；修改返回列表不影响管理器内部状态。
      */
-    public User[] getUsers() {
-        return Arrays.copyOf(users, userCount);
+    public List<User> getUsers() {
+        return new ArrayList<>(userList);
     }
 
     /**
      * 返回当前用户总数量。
      */
     public int getUserCount() {
-        return userCount;
+        return userList.size();
     }
 
     /**
-     * 返回用户数组最大容量（固定 50）。
+     * 可选任务：使用 {@link TreeSet} 按姓名自然顺序（{@link String#compareTo(String)}）
+     * 对用户排序并输出去重后的结果。
+     *
+     * <p>TreeSet 的比较器仅按姓名比较，因此同名用户会被视为重复元素；
+     * 本演示不改变 {@code userList} 中的原始顺序与数据。</p>
      */
-    public int getMaxUsers() {
-        return MAX_USERS;
+    public void demonstrateTreeSet() {
+        System.out.println("\n=== TreeSet 按姓名排序演示 ===");
+        TreeSet<User> sortedUsers = new TreeSet<>(Comparator.comparing(User::getName));
+        sortedUsers.addAll(userList);
+        int index = 1;
+        for (User user : sortedUsers) {
+            System.out.println(index++ + ". " + formatUserInfo(user));
+        }
+        System.out.println("TreeSet 去重后用户数量: " + sortedUsers.size());
     }
 }

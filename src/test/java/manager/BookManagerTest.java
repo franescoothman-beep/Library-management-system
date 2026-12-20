@@ -3,14 +3,19 @@ package manager;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
 import java.util.Calendar;
 import java.util.Date;
+import java.util.List;
+import java.util.Map;
 import model.Book;
 import model.BookCategory;
 import model.Librarian;
@@ -18,9 +23,11 @@ import model.Student;
 import model.Teacher;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import util.GenericContainer;
 
 /**
- * BookManager 数组管理、借还规则、排序、格式化与容量边界测试。
+ * BookManager 阶段3集合版测试：List/Map/GenericContainer 同步、Stream 查询排序、
+ * 借还规则、格式化与无固定容量增长。
  */
 class BookManagerTest {
 
@@ -68,12 +75,33 @@ class BookManagerTest {
         return calendar.getTime();
     }
 
+    @SuppressWarnings("unchecked")
+    private static <T> T field(BookManager manager, String name) throws ReflectiveOperationException {
+        Field field = BookManager.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return (T) field.get(manager);
+    }
+
+    private static void assertStructuresInSync(BookManager manager, int expectedSize) throws ReflectiveOperationException {
+        List<Book> list = field(manager, "bookList");
+        Map<String, Book> index = field(manager, "bookIdIndex");
+        GenericContainer<Book> container = field(manager, "bookContainer");
+        assertEquals(expectedSize, list.size(), "bookList 大小应同步");
+        assertEquals(expectedSize, index.size(), "bookIdIndex 大小应同步");
+        assertEquals(expectedSize, container.size(), "bookContainer 大小应同步");
+        for (Book book : list) {
+            assertSame(book, index.get(book.getId()), "索引应引用同一 Book 对象");
+            assertTrue(container.getElements().stream().anyMatch(item -> item == book), "泛型容器应包含同一引用");
+        }
+    }
+
     @Test
-    @DisplayName("构造时批量加载 9 本示例图书，容量固定为 100")
-    void constructorLoadsNineSampleBooks() {
+    @DisplayName("构造时批量加载 9 本示例图书，List/Map/GenericContainer 三结构一致")
+    void constructorLoadsNineSampleBooks() throws Exception {
         BookManager manager = newManager();
         assertEquals(9, manager.getBookCount());
-        assertEquals(100, manager.getMaxBooks());
+        assertStructuresInSync(manager, 9);
+        assertEquals(9, manager.getAvailableBooks().size());
 
         Book first = manager.findBookById("B001");
         assertNotNull(first);
@@ -93,61 +121,78 @@ class BookManagerTest {
     }
 
     @Test
-    @DisplayName("添加图书：拒绝 null 与重复编号，合法图书追加到末尾")
-    void addBookRejectsNullAndDuplicate() {
+    @DisplayName("添加图书：拒绝 null 与重复编号，合法图书追加并同步列表、索引和泛型容器")
+    void addBookRejectsNullAndDuplicate() throws Exception {
         BookManager manager = newManager();
         assertFalse(manager.addBook(null));
         assertFalse(manager.addBook(book("B001", BookCategory.FICTION)));
+        assertStructuresInSync(manager, 9);
 
         Book added = book("B100", BookCategory.FICTION);
         assertTrue(manager.addBook(added));
         assertEquals(10, manager.getBookCount());
-        assertTrue(added == manager.findBookById("B100"));
+        assertSame(added, manager.findBookById("B100"));
+        List<Book> list = field(manager, "bookList");
+        assertSame(added, list.get(list.size() - 1), "新书应追加到列表末尾");
+        assertStructuresInSync(manager, 10);
+
         assertFalse(manager.addBook(book("B100", BookCategory.TEXTBOOK)));
         assertEquals(10, manager.getBookCount());
+        assertStructuresInSync(manager, 10);
     }
 
     @Test
-    @DisplayName("数组容量边界：满 100 本后拒绝新增，删除一本后释放一个位置")
-    void arrayCapacityIsOneHundredAndDeleteFreesSlot() {
+    @DisplayName("集合无固定容量：可超过旧的 100 本上限，仍能查找与删除")
+    void collectionsGrowBeyondOldFixedCapacity() throws Exception {
         BookManager manager = newManager();
-        for (int i = 10; i <= 100; i++) {
+        for (int i = 10; i <= 150; i++) {
             assertTrue(manager.addBook(book(String.format("B%03d", i), BookCategory.TEXTBOOK)),
                     "第 " + i + " 本应添加成功");
         }
-        assertEquals(100, manager.getBookCount());
-        assertFalse(manager.addBook(book("B101", BookCategory.TEXTBOOK)));
-        assertEquals(100, manager.getBookCount());
+        assertEquals(150, manager.getBookCount());
+        assertStructuresInSync(manager, 150);
+        assertNotNull(manager.findBookById("B150"));
 
         assertTrue(manager.deleteBook("B050"));
-        assertEquals(99, manager.getBookCount());
+        assertEquals(149, manager.getBookCount());
         assertNull(manager.findBookById("B050"));
-        assertTrue(manager.addBook(book("B101", BookCategory.TEXTBOOK)));
-        assertEquals(100, manager.getBookCount());
-        assertNotNull(manager.findBookById("B101"));
+        assertStructuresInSync(manager, 149);
+        assertTrue(manager.addBook(book("B151", BookCategory.TEXTBOOK)));
+        assertEquals(150, manager.getBookCount());
+        assertStructuresInSync(manager, 150);
+        assertNotNull(manager.findBookById("B151"));
     }
 
     @Test
-    @DisplayName("删除图书：后续元素前移，编号为空或不存在返回 false")
-    void deleteBookShiftsArrayAndHandlesMissing() {
+    @DisplayName("删除图书：同步移除列表、索引、容器元素；借出图书不可删除")
+    void deleteBookSyncsStructuresAndProtectsBorrowedBooks() throws Exception {
         BookManager manager = newManager();
         assertFalse(manager.deleteBook(null));
         assertFalse(manager.deleteBook(""));
         assertFalse(manager.deleteBook("B999"));
+
+        Student student = new Student("S001", "王小明", "STU001");
+        assertTrue(manager.borrowBook("B006", student));
+        assertFalse(manager.deleteBook("B006"), "借出图书不能删除");
+        assertEquals(9, manager.getBookCount());
+        assertStructuresInSync(manager, 9);
 
         assertTrue(manager.deleteBook("B001"));
         assertEquals(8, manager.getBookCount());
         assertNull(manager.findBookById("B001"));
         assertNotNull(manager.findBookById("B002"));
         assertNotNull(manager.findBookById("B009"));
-        Book[] available = manager.getAvailableBooks();
-        assertEquals(8, available.length);
-        assertEquals("B002", available[0].getId());
+        assertStructuresInSync(manager, 8);
+        List<Book> available = manager.getAvailableBooks();
+        assertEquals(7, available.size(), "9 本中 B006 已借出、B001 已删除，可借列表应为 7 本");
+        assertEquals("B002", available.get(0).getId());
+        assertFalse(available.stream().anyMatch(book -> "B001".equals(book.getId())));
         assertFalse(manager.deleteBook("B001"));
+        assertStructuresInSync(manager, 8);
     }
 
     @Test
-    @DisplayName("按编号查找：不存在或 null 返回 null")
+    @DisplayName("按编号查找：不存在或 null 返回 null，重复删除不影响索引")
     void findBookByIdHandlesNullAndUnknown() {
         BookManager manager = newManager();
         assertNull(manager.findBookById(null));
@@ -157,27 +202,35 @@ class BookManagerTest {
     }
 
     @Test
-    @DisplayName("可借/已借数组随状态变化，返回副本不暴露内部数组")
-    void availableAndBorrowedArraysReflectStateAndAreDefensiveCopies() {
+    @DisplayName("Stream 可借/已借列表随状态变化，返回新列表且修改快照不影响内部")
+    void availableAndBorrowedListsReflectStateAndAreDefensiveCopies() {
         BookManager manager = newManager();
         Student student = new Student("S001", "王小明", "STU001");
-        assertEquals(9, manager.getAvailableBooks().length);
-        assertEquals(0, manager.getBorrowedBooks().length);
+        assertEquals(9, manager.getAvailableBooks().size());
+        assertEquals(0, manager.getBorrowedBooks().size());
 
+        List<Book> beforeBorrow = manager.getAvailableBooks();
         assertTrue(manager.borrowBook("B001", student));
-        Book[] available = manager.getAvailableBooks();
-        Book[] borrowed = manager.getBorrowedBooks();
-        assertEquals(8, available.length);
-        assertEquals(1, borrowed.length);
-        assertEquals("B001", borrowed[0].getId());
-        assertEquals(9, available.length + borrowed.length);
+        List<Book> available = manager.getAvailableBooks();
+        List<Book> borrowed = manager.getBorrowedBooks();
+        assertNotSame(beforeBorrow, available, "每次查询应返回新列表");
+        assertEquals(9, beforeBorrow.size(), "之前取得的列表是快照，不随借阅改变");
+        assertEquals(8, available.size());
+        assertEquals(1, borrowed.size());
+        assertEquals("B001", borrowed.get(0).getId());
+        assertEquals(9, available.size() + borrowed.size());
+        assertFalse(available.stream().anyMatch(book -> "B001".equals(book.getId())));
 
-        available[0] = null;
-        borrowed[0] = null;
+        available.set(0, null);
+        borrowed.clear();
         assertNotNull(manager.findBookById("B002"));
         assertNotNull(manager.findBookById("B001"));
-        assertEquals(8, manager.getAvailableBooks().length);
-        assertEquals(1, manager.getBorrowedBooks().length);
+        assertEquals(8, manager.getAvailableBooks().size());
+        assertEquals(1, manager.getBorrowedBooks().size());
+
+        assertTrue(manager.returnBook("B001"));
+        assertEquals(9, manager.getAvailableBooks().size());
+        assertEquals(0, manager.getBorrowedBooks().size());
     }
 
     @Test
@@ -231,13 +284,13 @@ class BookManagerTest {
         assertNull(book.getBorrowDate());
         assertNull(book.getDueDate());
         assertEquals(0, student.getBorrowedCount());
-        assertEquals(9, manager.getAvailableBooks().length);
-        assertEquals(0, manager.getBorrowedBooks().length);
+        assertEquals(9, manager.getAvailableBooks().size());
+        assertEquals(0, manager.getBorrowedBooks().size());
         assertFalse(manager.returnBook("B001"));
     }
 
     @Test
-    @DisplayName("指定用户借阅列表按应还日期升序排列，无匹配或空编号返回空数组")
+    @DisplayName("Stream 过滤指定用户借阅并按应还日期升序，无匹配或空编号返回空列表")
     void borrowedBooksByUserAreSortedByDueDateAscending() {
         BookManager manager = newManager();
         Student student = new Student("S900", "排序测试", "STU900");
@@ -254,18 +307,19 @@ class BookManagerTest {
         assertTrue(manager.addBook(fiction));
         assertTrue(manager.addBook(periodical));
 
-        Book[] sorted = manager.getBooksBorrowedByUser("S900");
-        assertEquals(3, sorted.length);
-        assertEquals("X001", sorted[0].getId());
-        assertEquals("X003", sorted[1].getId());
-        assertEquals("X002", sorted[2].getId());
-        assertTrue(sorted[0].getDueDate().getTime() <= sorted[1].getDueDate().getTime());
-        assertTrue(sorted[1].getDueDate().getTime() <= sorted[2].getDueDate().getTime());
+        List<Book> sorted = manager.getBooksBorrowedByUser("S900");
+        assertEquals(3, sorted.size());
+        assertEquals("X001", sorted.get(0).getId());
+        assertEquals("X003", sorted.get(1).getId());
+        assertEquals("X002", sorted.get(2).getId());
+        assertTrue(sorted.get(0).getDueDate().getTime() <= sorted.get(1).getDueDate().getTime());
+        assertTrue(sorted.get(1).getDueDate().getTime() <= sorted.get(2).getDueDate().getTime());
 
-        assertEquals(0, manager.getBooksBorrowedByUser("S999").length);
-        assertEquals(0, manager.getBooksBorrowedByUser(null).length);
-        assertEquals(3, manager.getBorrowedBooks().length);
-        assertEquals(9, manager.getAvailableBooks().length);
+        assertEquals(0, manager.getBooksBorrowedByUser("S999").size());
+        assertEquals(0, manager.getBooksBorrowedByUser(null).size());
+        assertEquals(0, manager.getBooksBorrowedByUser("").size());
+        assertEquals(3, manager.getBorrowedBooks().size());
+        assertEquals(9, manager.getAvailableBooks().size());
     }
 
     @Test
@@ -290,7 +344,7 @@ class BookManagerTest {
     }
 
     @Test
-    @DisplayName("displayStatistics 输出总量、可借、已借与剩余容量")
+    @DisplayName("displayStatistics 使用 Stream 统计总量、可借、已借，并输出泛型容器数量而非容量")
     void displayStatisticsCounts() {
         BookManager manager = newManager();
         Student student = new Student("S001", "王小明", "STU001");
@@ -300,7 +354,8 @@ class BookManagerTest {
         assertTrue(output.contains("总图书数量: 9"));
         assertTrue(output.contains("可借阅图书: 8"));
         assertTrue(output.contains("已借出图书: 1"));
-        assertTrue(output.contains("可用容量: 91"));
+        assertTrue(output.contains("泛型容器中的图书数量: 9"));
+        assertFalse(output.contains("可用容量"));
     }
 
     @Test
@@ -316,15 +371,16 @@ class BookManagerTest {
     }
 
     @Test
-    @DisplayName("清空全部图书后显示与统计不越界，容量恢复为 100")
-    void emptyManagerDisplayAndStatistics() {
+    @DisplayName("清空全部图书后显示与统计安全，三结构均为空")
+    void emptyManagerDisplayAndStatistics() throws Exception {
         BookManager manager = newManager();
         for (int i = 1; i <= 9; i++) {
             assertTrue(manager.deleteBook(String.format("B%03d", i)));
         }
         assertEquals(0, manager.getBookCount());
-        assertEquals(0, manager.getAvailableBooks().length);
-        assertEquals(0, manager.getBorrowedBooks().length);
+        assertTrue(manager.getAvailableBooks().isEmpty());
+        assertTrue(manager.getBorrowedBooks().isEmpty());
+        assertStructuresInSync(manager, 0);
 
         String listOutput = capture(manager::displayAllBooks);
         assertTrue(listOutput.contains("当前没有图书"));
@@ -332,24 +388,28 @@ class BookManagerTest {
         assertTrue(statsOutput.contains("总图书数量: 0"));
         assertTrue(statsOutput.contains("可借阅图书: 0"));
         assertTrue(statsOutput.contains("已借出图书: 0"));
-        assertTrue(statsOutput.contains("可用容量: 100"));
+        assertTrue(statsOutput.contains("泛型容器中的图书数量: 0"));
+        assertFalse(statsOutput.contains("可用容量"));
     }
 
     @Test
     @DisplayName("重复调用 initSampleBooks 不产生重复记录，并能补回被删除的示例书")
-    void initSampleBooksIsIdempotentAndRestoresDeleted() {
+    void initSampleBooksIsIdempotentAndRestoresDeleted() throws Exception {
         BookManager manager = newManager();
         assertTrue(manager.deleteBook("B001"));
         assertTrue(manager.deleteBook("B009"));
         assertEquals(7, manager.getBookCount());
+        assertStructuresInSync(manager, 7);
 
         String output = capture(manager::initSampleBooks);
         assertTrue(output.contains("------批量添加一些示例图书------"));
         assertEquals(9, manager.getBookCount());
         assertNotNull(manager.findBookById("B001"));
         assertNotNull(manager.findBookById("B009"));
+        assertStructuresInSync(manager, 9);
 
         capture(manager::initSampleBooks);
         assertEquals(9, manager.getBookCount(), "重复初始化不应追加重复编号");
+        assertStructuresInSync(manager, 9);
     }
 }

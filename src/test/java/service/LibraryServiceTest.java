@@ -3,6 +3,7 @@ package service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -10,6 +11,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.function.Supplier;
 import manager.BookManager;
 import manager.UserManager;
@@ -22,7 +24,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 /**
- * 业务层单元测试：验证 LibraryService 对两个数组管理类的协调、业务校验与展示委托。
+ * 业务层单元测试：验证 LibraryService 对两个集合管理类的协调、业务校验、列表查询与展示委托。
  */
 class LibraryServiceTest {
 
@@ -225,11 +227,11 @@ class LibraryServiceTest {
         assertFalse(service.addUser(null));
         assertEquals(7, service.getUserCount());
 
-        User[] found = service.searchUsersByName("小红");
-        assertEquals(1, found.length);
-        assertEquals("S002", found[0].getId());
-        assertEquals(4, service.getUsersByType("student").length);
-        assertEquals(2, service.getUsersByType("  TEACHER  ").length);
+        List<User> found = service.searchUsersByName("小红");
+        assertEquals(1, found.size());
+        assertEquals("S002", found.get(0).getId());
+        assertEquals(4, service.getUsersByType("student").size());
+        assertEquals(2, service.getUsersByType("  TEACHER  ").size());
 
         assertTrue(service.updateUser("S010", "  李四  "));
         assertEquals("李四", service.findUserById("S010").getName());
@@ -244,28 +246,30 @@ class LibraryServiceTest {
     }
 
     @Test
-    @DisplayName("查询方法返回数组副本，借阅状态实时反映在可借、已借与个人借阅列表")
+    @DisplayName("查询方法返回 List 新列表，修改快照不影响内部，借阅状态实时反映在可借、已借与个人借阅列表")
     void queriesReturnDefensiveCopies() {
-        assertEquals(9, service.getAvailableBooks().length);
-        assertEquals(0, service.getBorrowedBooks().length);
-        assertEquals(0, service.getBorrowedBooksByUser("S001").length);
-        assertEquals(0, service.getBorrowedBooksByUser(null).length);
+        assertEquals(9, service.getAvailableBooks().size());
+        assertEquals(0, service.getBorrowedBooks().size());
+        assertEquals(0, service.getBorrowedBooksByUser("S001").size());
+        assertEquals(0, service.getBorrowedBooksByUser(null).size());
 
-        Book[] available = service.getAvailableBooks();
-        available[0] = null;
-        assertEquals(9, service.getAvailableBooks().length);
+        List<Book> available = service.getAvailableBooks();
+        List<Book> again = service.getAvailableBooks();
+        assertNotSame(available, again, "每次查询应返回新列表");
+        available.clear();
+        assertEquals(9, service.getAvailableBooks().size());
 
         User student = service.findUserById("S001");
         assertTrue(service.borrowBook("B001", student));
-        assertEquals(8, service.getAvailableBooks().length);
-        assertEquals(1, service.getBorrowedBooks().length);
-        assertEquals("B001", service.getBorrowedBooks()[0].getId());
+        assertEquals(8, service.getAvailableBooks().size());
+        assertEquals(1, service.getBorrowedBooks().size());
+        assertEquals("B001", service.getBorrowedBooks().get(0).getId());
 
-        Book[] mine = service.getBorrowedBooksByUser("S001");
-        assertEquals(1, mine.length);
-        assertEquals("B001", mine[0].getId());
-        mine[0] = null;
-        assertEquals("B001", service.getBorrowedBooksByUser("S001")[0].getId());
+        List<Book> mine = service.getBorrowedBooksByUser("S001");
+        assertEquals(1, mine.size());
+        assertEquals("B001", mine.get(0).getId());
+        mine.clear();
+        assertEquals("B001", service.getBorrowedBooksByUser("S001").get(0).getId());
     }
 
     @Test
@@ -310,5 +314,16 @@ class LibraryServiceTest {
         assertTrue(userIndex > bookIndex);
         assertTrue(systemStats.contains("总图书数量: 9"));
         assertTrue(systemStats.contains("总用户数量: 6"));
+        assertTrue(systemStats.contains("泛型容器中的图书数量: 9"));
+        assertTrue(systemStats.contains("泛型容器中的用户数量: 6"));
+    }
+
+    @Test
+    @DisplayName("可选 TreeSet 演示经业务层委托给用户管理器")
+    void treeSetDemoDelegatesToUserManager() {
+        String output = capture(() -> service.demonstrateUserTreeSet());
+        assertTrue(output.contains("=== TreeSet 按姓名排序演示 ==="));
+        assertTrue(output.contains("TreeSet 去重后用户数量: 6"));
+        assertTrue(output.contains("张教授"));
     }
 }

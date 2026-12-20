@@ -2,6 +2,7 @@ package ui;
 
 import java.text.SimpleDateFormat;
 import java.util.Date;
+import java.util.List;
 import java.util.Objects;
 import java.util.Scanner;
 import model.Book;
@@ -16,9 +17,9 @@ import service.LibraryService;
  * 控制台菜单类：实现未登录主菜单、学生/教师菜单、管理员菜单及其子菜单。
  *
  * <p>本类属于表现层，只依赖业务层 {@link LibraryService} 与领域模型，
- * 不直接访问任何数组管理类。登录阶段按指导书只校验用户编号是否存在；密码认证留待后续阶段。
+ * 不直接访问任何数据管理类。登录阶段按指导书只校验用户编号是否存在；密码认证留待后续阶段。
  * 所有输入通过 {@link Scanner} 按行读取，非数字与无效菜单选择均会提示重新输入，
- * 输入流结束时优雅退出，不会出现死循环或数组越界。</p>
+ * 输入流结束时优雅退出，不会出现死循环；借阅列表使用集合的 {@code isEmpty()}/{@code size()} 安全处理。</p>
  */
 public class Menu {
 
@@ -252,8 +253,8 @@ public class Menu {
                     + currentUser.getBorrowLimit() + "），无法继续借阅！");
             return;
         }
-        Book[] available = libraryService.getAvailableBooks();
-        if (available.length == 0) {
+        List<Book> available = libraryService.getAvailableBooks();
+        if (available.isEmpty()) {
             System.out.println("当前没有可借阅的图书！");
             return;
         }
@@ -294,8 +295,8 @@ public class Menu {
         if (currentUser == null) {
             return;
         }
-        Book[] mine = libraryService.getBorrowedBooksByUser(currentUser.getId());
-        if (mine.length == 0) {
+        List<Book> mine = libraryService.getBorrowedBooksByUser(currentUser.getId());
+        if (mine.isEmpty()) {
             System.out.println("您当前没有借阅任何图书！");
             return;
         }
@@ -339,12 +340,12 @@ public class Menu {
         if (currentUser == null) {
             return;
         }
-        Book[] mine = libraryService.getBorrowedBooksByUser(currentUser.getId());
-        if (mine.length == 0) {
+        List<Book> mine = libraryService.getBorrowedBooksByUser(currentUser.getId());
+        if (mine.isEmpty()) {
             System.out.println("您当前没有借阅任何图书！");
             return;
         }
-        System.out.println("\n=== 我的借阅（共 " + mine.length + " 本，按应还日期升序） ===");
+        System.out.println("\n=== 我的借阅（共 " + mine.size() + " 本，按应还日期升序） ===");
         for (Book book : mine) {
             System.out.println(libraryService.formatBookInfo(book) + " | 应还日期: " + formatDate(book.getDueDate()));
         }
@@ -434,7 +435,7 @@ public class Menu {
             if (libraryService.addBook(book)) {
                 System.out.println("添加成功！《" + title + "》（" + id + "）已加入馆藏。");
             } else {
-                System.out.println("添加失败：图书数量已达上限或图书编号已存在！");
+                System.out.println("添加失败：图书编号已存在！");
             }
         } catch (IllegalArgumentException e) {
             System.out.println("添加失败：" + e.getMessage());
@@ -489,7 +490,7 @@ public class Menu {
     }
 
     /**
-     * 用户管理子菜单：添加、删除、显示所有用户、用户统计、返回上级。
+     * 用户管理子菜单：添加、删除、显示所有用户、用户统计、TreeSet 排序演示、返回上级。
      */
     private void showUserManagementMenu() {
         while (true) {
@@ -498,6 +499,7 @@ public class Menu {
             System.out.println("2. 删除用户");
             System.out.println("3. 显示所有用户");
             System.out.println("4. 用户统计");
+            System.out.println("5. TreeSet 姓名排序演示");
             System.out.println("0. 返回上级");
             System.out.print("请选择操作: ");
             int choice = getIntInput();
@@ -517,6 +519,9 @@ public class Menu {
                     break;
                 case 4:
                     libraryService.displayUserStatistics();
+                    break;
+                case 5:
+                    libraryService.demonstrateUserTreeSet();
                     break;
                 case 0:
                     return;
@@ -602,7 +607,7 @@ public class Menu {
                 System.out.println("添加成功！用户 " + name + "（" + id + "，"
                         + getUserTypeString(user.getUserType()) + "）已加入系统。");
             } else {
-                System.out.println("添加失败：用户数量已达上限或用户编号已存在！");
+                System.out.println("添加失败：用户编号已存在！");
             }
         } catch (IllegalArgumentException e) {
             System.out.println("添加失败：" + e.getMessage());

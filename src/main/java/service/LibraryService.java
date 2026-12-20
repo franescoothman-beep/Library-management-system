@@ -1,5 +1,6 @@
 package service;
 
+import java.util.List;
 import java.util.Objects;
 import manager.BookManager;
 import manager.UserManager;
@@ -8,14 +9,14 @@ import model.Librarian;
 import model.User;
 
 /**
- * 业务层：协调图书、用户两个数组管理类，完成登录、借阅、归还、维护与统计等用例。
+ * 业务层：协调图书、用户两个集合管理类，完成登录、借阅、归还、维护与统计等用例。
  *
  * <p>轻量三层中的职责划分：表现层（{@code ui.Menu}/{@code app.LibrarySystem}）
  * 只调用本类；本类负责跨实体的业务校验并委托数据层；
- * 数据层（{@link BookManager}/{@link UserManager}）按指导书要求直接持有固定容量数组；
+ * 数据层（{@link BookManager}/{@link UserManager}）按阶段3要求以 {@code List}/{@code Map} 管理数据；
  * {@code model} 中的实体承担借期、罚款、借阅上限等领域规则。</p>
  *
- * <p>本类不直接访问任何数组字段，只通过管理类的公有方法完成操作。</p>
+ * <p>本类不直接访问任何集合字段，只通过管理类的公有方法完成操作。</p>
  */
 public class LibraryService {
 
@@ -23,7 +24,7 @@ public class LibraryService {
     private final UserManager userManager;
 
     /**
-     * 使用默认的图书、用户数组管理类构造业务层，自动加载示例数据。
+     * 使用默认的图书、用户集合管理类构造业务层，自动加载示例数据。
      */
     public LibraryService() {
         this(new BookManager(), new UserManager());
@@ -32,8 +33,8 @@ public class LibraryService {
     /**
      * 注入数据层管理类，便于测试与后续替换存储实现。
      *
-     * @param bookManager 图书数组管理类
-     * @param userManager 用户数组管理类
+     * @param bookManager 图书集合管理类
+     * @param userManager 用户集合管理类
      */
     public LibraryService(BookManager bookManager, UserManager userManager) {
         this.bookManager = Objects.requireNonNull(bookManager, "图书管理器不能为空");
@@ -76,23 +77,23 @@ public class LibraryService {
     }
 
     /**
-     * 返回所有可借阅图书的数组副本。
+     * 返回所有可借阅图书的新列表。
      */
-    public Book[] getAvailableBooks() {
+    public List<Book> getAvailableBooks() {
         return bookManager.getAvailableBooks();
     }
 
     /**
-     * 返回所有已借出图书的数组副本。
+     * 返回所有已借出图书的新列表。
      */
-    public Book[] getBorrowedBooks() {
+    public List<Book> getBorrowedBooks() {
         return bookManager.getBorrowedBooks();
     }
 
     /**
      * 返回指定用户借阅的图书，按应还日期升序。
      */
-    public Book[] getBorrowedBooksByUser(String userId) {
+    public List<Book> getBorrowedBooksByUser(String userId) {
         return bookManager.getBooksBorrowedByUser(userId);
     }
 
@@ -151,7 +152,7 @@ public class LibraryService {
     // ------------------------------------------------------------------
 
     /**
-     * 添加图书，容量上限、重复编号与空值校验由数据层负责。
+     * 添加图书，重复编号与空值校验由数据层负责；集合不设固定容量。
      */
     public boolean addBook(Book book) {
         return bookManager.addBook(book);
@@ -169,7 +170,7 @@ public class LibraryService {
     // ------------------------------------------------------------------
 
     /**
-     * 添加用户，容量上限、重复编号与空值校验由数据层负责。
+     * 添加用户，重复编号与空值校验由数据层负责；集合不设固定容量。
      */
     public boolean addUser(User user) {
         return userManager.addUser(user);
@@ -199,14 +200,14 @@ public class LibraryService {
     /**
      * 按姓名关键词模糊搜索用户。
      */
-    public User[] searchUsersByName(String name) {
+    public List<User> searchUsersByName(String name) {
         return userManager.searchUsersByName(name);
     }
 
     /**
      * 按用户类型筛选用户。
      */
-    public User[] getUsersByType(String userType) {
+    public List<User> getUsersByType(String userType) {
         return userManager.getUsersByType(userType);
     }
 
@@ -263,5 +264,12 @@ public class LibraryService {
         bookManager.displayStatistics();
         System.out.println();
         userManager.displayStatistics();
+    }
+
+    /**
+     * 可选任务：委托用户管理器输出 TreeSet 按姓名排序去重后的用户列表。
+     */
+    public void demonstrateUserTreeSet() {
+        userManager.demonstrateTreeSet();
     }
 }

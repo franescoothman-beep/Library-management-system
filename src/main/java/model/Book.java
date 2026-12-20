@@ -289,7 +289,7 @@ public class Book extends LibraryItem implements IBorrowable, IReturnable {
     }
 
     /**
-     * 供数据层恢复借阅信息时使用；阶段 2 的数组管理暂不涉及外部持久化恢复。
+     * 供借阅状态恢复与测试构造使用；阶段3的集合管理本身不负责外部持久化。
      */
     public void setBorrowerId(String borrowerId) {
         this.borrowerId = borrowerId;

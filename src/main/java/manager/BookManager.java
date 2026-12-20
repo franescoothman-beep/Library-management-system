@@ -1,35 +1,43 @@
 package manager;
 
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.Date;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import model.Book;
 import model.BookCategory;
 import model.User;
+import util.GenericContainer;
 
 /**
- * 图书管理类：使用固定容量数组保存图书，并提供增删查、借还、检索与统计功能。
+ * 图书管理类（阶段3集合版）：使用 {@link ArrayList} 保存图书、{@link HashMap} 按编号索引，
+ * 并提供增删查、借还、Stream 检索排序与统计功能。
  *
- * <p>指导书要求：内部使用 {@code Book[]}，最大容量固定为 100 本；
- * 所有访问均通过方法完成，外部不能直接访问数组字段。</p>
+ * <p>主数据源是 {@code bookList}，索引 {@code bookIdIndex} 只保存同一批对象的引用；
+ * 每次增删都同步更新列表、索引与可选泛型容器，保证三者一致。
+ * 所有集合字段均为私有，外部只能通过公有方法访问。</p>
  */
 public class BookManager {
 
-    /** 图书数组，用于存储图书。 */
-    private Book[] books;
+    /** 主数据源：按加入顺序保存全部图书。 */
+    private final List<Book> bookList;
 
-    /** 当前图书数量。 */
-    private int bookCount;
+    /** 编号索引：图书 ID → Book 对象引用，支持 O(1) 查找。 */
+    private final Map<String, Book> bookIdIndex;
 
-    /** 最大存储图书量。 */
-    private final int MAX_BOOKS = 100;
+    /** 可选泛型容器：与主数据源同步维护，用于演示泛型。 */
+    private final GenericContainer<Book> bookContainer;
 
     /**
-     * 构造图书管理器：创建数组并批量添加示例图书。
+     * 构造图书管理器：初始化集合与索引，并批量添加示例图书。
      */
     public BookManager() {
-        books = new Book[MAX_BOOKS];
-        bookCount = 0;
+        bookList = new ArrayList<>();
+        bookIdIndex = new HashMap<>();
+        bookContainer = new GenericContainer<>("图书容器");
         initSampleBooks();
     }
 
@@ -52,138 +60,106 @@ public class BookManager {
     }
 
     /**
-     * 添加一本图书。
+     * 添加一本图书，并同步列表、编号索引与泛型容器。
      *
      * @param book 待添加图书
-     * @return 添加成功返回 true；图书为 null、数组已满或图书编号重复返回 false
+     * @return 添加成功返回 true；图书为 null 或图书编号重复返回 false
      */
     public boolean addBook(Book book) {
-        if (book == null || bookCount >= MAX_BOOKS) {
+        if (book == null || findBookById(book.getId()) != null) {
             return false;
         }
-        if (findBookById(book.getId()) != null) {
-            return false;
-        }
-        books[bookCount] = book;
-        bookCount++;
+        bookList.add(book);
+        bookIdIndex.put(book.getId(), book);
+        bookContainer.add(book);
         return true;
     }
 
     /**
-     * 根据图书编号删除图书；已借出（或不可借）的图书不允许删除，需先归还。
+     * 根据图书编号删除图书，并同步列表、编号索引与泛型容器。
+     * 已借出（或不可借）的图书不允许删除，需先归还。
      *
      * @param bookId 图书编号
      * @return 删除成功返回 true；未找到、编号为空或图书当前不可删除返回 false
      */
     public boolean deleteBook(String bookId) {
-        int index = findBookIndexById(bookId);
-        if (index == -1) {
+        Book book = findBookById(bookId);
+        if (book == null || !book.isAvailable()) {
             return false;
         }
-        if (!books[index].isAvailable()) {
-            return false;
-        }
-        for (int i = index; i < bookCount - 1; i++) {
-            books[i] = books[i + 1];
-        }
-        books[bookCount - 1] = null;
-        bookCount--;
+        bookList.remove(book);
+        bookIdIndex.remove(book.getId());
+        bookContainer.remove(book);
         return true;
     }
 
     /**
-     * 根据图书编号查找图书。
+     * 根据图书编号通过 HashMap 快速查找图书。
      *
      * @param bookId 图书编号
      * @return 找到返回图书对象；未找到或编号为空返回 null
      */
     public Book findBookById(String bookId) {
-        int index = findBookIndexById(bookId);
-        return index == -1 ? null : books[index];
-    }
-
-    /**
-     * 根据图书编号查找数组下标，供本类内部使用。
-     *
-     * @param bookId 图书编号
-     * @return 数组下标；未找到或编号为空返回 -1
-     */
-    private int findBookIndexById(String bookId) {
         if (bookId == null) {
-            return -1;
+            return null;
         }
-        for (int i = 0; i < bookCount; i++) {
-            if (books[i].getId().equals(bookId)) {
-                return i;
-            }
-        }
-        return -1;
+        return bookIdIndex.get(bookId);
     }
 
     /**
-     * 返回所有可借阅的图书数组（长度等于可借数量，不包含数组空位）。
+     * 使用 Stream API 实时过滤并返回所有可借阅图书的新列表。
      */
-    public Book[] getAvailableBooks() {
-        Book[] result = new Book[bookCount];
-        int count = 0;
-        for (int i = 0; i < bookCount; i++) {
-            if (books[i].isAvailable()) {
-                result[count++] = books[i];
-            }
-        }
-        return Arrays.copyOf(result, count);
+    public List<Book> getAvailableBooks() {
+        return bookList.stream()
+                .filter(Book::isAvailable)
+                .collect(Collectors.toList());
     }
 
     /**
-     * 返回所有已借出的图书数组（长度等于已借出数量）。
+     * 使用 Stream API 实时过滤并返回所有已借出图书的新列表。
      */
-    public Book[] getBorrowedBooks() {
-        Book[] result = new Book[bookCount];
-        int count = 0;
-        for (int i = 0; i < bookCount; i++) {
-            if (!books[i].isAvailable()) {
-                result[count++] = books[i];
-            }
-        }
-        return Arrays.copyOf(result, count);
+    public List<Book> getBorrowedBooks() {
+        return bookList.stream()
+                .filter(book -> !book.isAvailable())
+                .collect(Collectors.toList());
     }
 
     /**
-     * 返回指定用户借阅的所有图书，按应归还日期升序排列。
+     * 使用 Stream API 返回指定用户借阅的所有图书，按应归还日期升序排列。
      *
      * @param userId 用户编号
-     * @return 匹配图书数组；无匹配或 userId 为空时返回长度为 0 的数组
+     * @return 匹配图书的新列表；无匹配或 userId 为空时返回空列表
      */
-    public Book[] getBooksBorrowedByUser(String userId) {
-        if (userId == null) {
-            return new Book[0];
+    public List<Book> getBooksBorrowedByUser(String userId) {
+        if (userId == null || userId.isEmpty()) {
+            return new ArrayList<>();
         }
-        Book[] result = new Book[bookCount];
-        int count = 0;
-        for (int i = 0; i < bookCount; i++) {
-            if (userId.equals(books[i].getBorrowerId())) {
-                result[count++] = books[i];
-            }
-        }
-        if (count > 1) {
-            Arrays.sort(result, 0, count, Comparator.comparing(Book::getDueDate));
-        }
-        return Arrays.copyOf(result, count);
+        return bookList.stream()
+                .filter(book -> userId.equals(book.getBorrowerId()))
+                .sorted(Comparator.comparing(Book::getDueDate))
+                .collect(Collectors.toList());
     }
 
     /**
-     * 控制台格式化输出所有图书信息。
+     * 控制台输出所有图书信息。
      */
     public void displayAllBooks() {
-        if (bookCount == 0) {
+        displayBooks(bookList, "所有图书列表");
+    }
+
+    /**
+     * 通用图书列表显示方法，供全部图书等列表展示复用。
+     */
+    private void displayBooks(List<Book> books, String title) {
+        if (books.isEmpty()) {
             System.out.println("当前没有图书");
             return;
         }
-        System.out.println("\n=== 所有图书列表 ===");
-        for (int i = 0; i < bookCount; i++) {
-            System.out.println(formatBookInfo(books[i]));
+        System.out.println("\n=== " + title + " ===");
+        for (Book book : books) {
+            System.out.println(formatBookInfo(book));
         }
-        System.out.println("共 " + bookCount + " 本图书");
+        System.out.println("共 " + books.size() + " 本图书");
     }
 
     /**
@@ -204,37 +180,24 @@ public class BookManager {
     }
 
     /**
-     * 控制台输出图书总量、可借数量、已借数量、剩余容量统计信息。
+     * 控制台输出图书总量、可借数量、已借数量与泛型容器中的图书数量。
      */
     public void displayStatistics() {
-        int availableCount = 0;
-        int borrowedCount = 0;
-        for (int i = 0; i < bookCount; i++) {
-            if (books[i].isAvailable()) {
-                availableCount++;
-            } else {
-                borrowedCount++;
-            }
-        }
+        long totalCount = bookList.size();
+        long availableCount = bookList.stream().filter(Book::isAvailable).count();
+        long borrowedCount = totalCount - availableCount;
         System.out.println("\n=== 图书统计信息 ===");
-        System.out.println("总图书数量: " + bookCount);
+        System.out.println("总图书数量: " + totalCount);
         System.out.println("可借阅图书: " + availableCount);
         System.out.println("已借出图书: " + borrowedCount);
-        System.out.println("可用容量: " + (MAX_BOOKS - bookCount));
+        System.out.println("\n泛型容器中的图书数量: " + bookContainer.size());
     }
 
     /**
      * 返回当前图书总数量。
      */
     public int getBookCount() {
-        return bookCount;
-    }
-
-    /**
-     * 返回图书数组最大容量（固定 100）。
-     */
-    public int getMaxBooks() {
-        return MAX_BOOKS;
+        return bookList.size();
     }
 
     /**

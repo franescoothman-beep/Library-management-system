@@ -6,11 +6,11 @@ import service.LibraryService;
 import ui.Menu;
 
 /**
- * 系统入口与组合根：装配数据层（数组管理类）、业务层 {@link LibraryService}
+ * 系统入口与组合根：装配数据层（集合管理类）、业务层 {@link LibraryService}
  * 与表现层 {@link Menu}，然后启动控制台菜单系统。
  *
  * <p>依赖方向为 {@code app/ui → service → manager → model}；
- * 只有本入口类负责创建具体的数据层与业务层对象，菜单不感知数组管理类。</p>
+ * 只有本入口类负责创建具体的数据层与业务层对象，菜单不感知集合管理类。</p>
  */
 public class LibrarySystem {
 
@@ -21,7 +21,7 @@ public class LibrarySystem {
      * 构造系统：创建数据层、业务层与菜单系统。
      */
     public LibrarySystem() {
-        // 组合根：创建数据层（固定容量数组管理类）
+        // 组合根：创建数据层（集合管理类）
         BookManager bookManager = new BookManager();
         UserManager userManager = new UserManager();
 
@@ -35,7 +35,7 @@ public class LibrarySystem {
      */
     public void start() {
         System.out.println("====================================");
-        System.out.println("    简易图书馆管理系统实训2");
+        System.out.println("    简易图书馆管理系统实训3");
         System.out.println("====================================");
         System.out.println("系统初始化完成！");
         System.out.println("已加载 " + libraryService.getBookCount() + " 本图书");
