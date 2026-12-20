@@ -2,23 +2,24 @@
 
 > 面向对象课程设计 · 实训 1「项目基础框架搭建」✅ · 实训 2「数据存储实现」✅
 
-本项目按照实验指导书的六个阶段逐步迭代开发：从面向对象领域模型出发，依次加入数据持久化、集合与泛型优化、异常处理、多线程并发，最终整合为带登录与角色菜单的完整系统。
+本项目按照实验指导书分六个阶段逐步迭代。**阶段 2 严格依据《实训2.doc》实现**：使用**数组与字符串**完成图书馆图书、用户的基础数据管理，提供 `BookManager`、`UserManager`、`Menu`、`LibrarySystem` 四个验收要求的类，以及可交互的控制台菜单。当前版本为 `0.2.0-stage2`。
 
-当前仓库已完成 **阶段 1：基础框架搭建** 与 **阶段 2：数据存储实现（轻量三层 + 本地 JSON 持久化）**，版本 `0.2.0-stage2`。图书、用户、借阅状态、应还日期与逾期罚款现在可以跨进程重启完整恢复。
+> 说明：本阶段任务书要求的是内存数组与字符串处理，不要求 JSON 文件或数据库持久化；早期按“JSON 持久化”理解的实现已全部替换。程序退出后数据不保留，每次启动恢复为示例图书与示例用户。
 
 ## 阶段成果一览
 
-### 阶段 2：数据存储实现（当前）
+### 阶段 2：数据存储实现（当前，2026-12-20）
 
-- **轻量三层架构**：`ui → service → repository`，`model` 领域对象贯穿各层；不引入 Spring/MyBatis/数据库，保持课程设计可读、可测试。
-- **统一业务入口 `LibraryService`**：负责馆藏/用户增删查、借阅、归还、罚款查询；所有成功变更立即持久化，保存失败自动回滚内存状态。
-- **仓储抽象**：`LibraryRepository` 定义 `load()/save(LibraryData)`；提供 `JsonFileLibraryRepository`（生产）与 `InMemoryLibraryRepository`（测试）两套实现，互不污染。
-- **JSON 文件持久化**：UTF-8、格式化输出、中文不转义；默认 `data/library.json`，首次运行写入 3 个用户与 4 本图书的种子数据。
-- **可靠性**：临时文件 + 原子替换；每次保存前把上一版本保留为 `library.json.bak`；主文件损坏或缺失时可自动从备份恢复并修复主文件；主备均不可用时抛出明确错误。
-- **状态一致**：`borrowerId`、`borrowDate`、`dueDate`、`available` 随图书落盘；用户 `borrowedCount` 不信任存储值，启动时归零并按实际借出图书重建，同时校验借阅者存在、ID 不重复、未超上限。
-- **质量保障**：JUnit 5 共 **87 个测试**（阶段 1 原有 56 个 + 阶段 2 新增 31 个），覆盖编解码、原子写入、备份恢复、业务编排、跨实例恢复、计数重建与失败回滚；`Stage2Demo` 一键演示“首次写入 → 重启恢复 → 罚款 → 归还 → 再次重启”。
+- **固定容量数组**：`BookManager` 内部用 `Book[]` 存储，最多 **100 本**图书；`UserManager` 内部用 `User[]` 存储，最多 **50 个**用户。数组、计数器和容量字段全部私有，外部只能通过方法访问。
+- **图书 CRUD 与借还**：按编号添加、删除、查找；列出全部图书、可借图书、已借出图书；借阅、归还、按用户查看借阅（按应还日期升序）；输出格式化馆藏与统计信息。
+- **用户 CRUD 与检索**：添加、删除、按编号查找、按姓名修改；按姓名模糊搜索（忽略首尾空白与大小写）、按用户类型筛选；列出用户与用户统计。
+- **字符串处理**：`formatBookInfo`、`formatUserInfo` 统一格式化；姓名搜索、ID 比对、用户类型匹配与中文角色映射均使用字符串处理。
+- **控制台菜单**：未登录主菜单（登录 / 图书浏览 / 退出）；学生、教师、管理员登录后看到不同功能菜单；图书管理、用户管理、系统统计子菜单；支持 `0` 取消或返回。
+- **健壮输入**：数字菜单输入非数字时提示 `请输入有效的数字: ` 并重新输入；输入结束（EOF）时优雅退出，不会死循环；拒绝空编号、空姓名、重复 ID、超容量、分类/类型编号非法等。
+- **角色约束**：仅管理员可进入图书管理与用户管理；学生/教师只能操作自己的借阅；管理员不可借书、不能删除当前登录的管理员账户，不能删除仍有未归还图书的用户或已借出的图书。
+- **自动化验证**：JUnit 5 共 **118 个测试**全部通过（阶段 1 原有 56 个 + 阶段 2 新增 62 个）；Maven `clean verify` 成功生成可执行 JAR；四组脚本化控制台流程（浏览、学生借还、管理员维护、非法输入）均正常退出。
 
-### 阶段 1：基础框架搭建
+### 阶段 1：基础框架搭建（已完成）
 
 - **完整的 `model` 包**：`LibraryItem`、`Book`、`User`、`Student`、`Teacher`、`Librarian`、`IBorrowable`、`IReturnable`、`BookCategory`，包名与类名严格遵循指导书。
 - **面向对象特性**：抽象类与抽象方法、继承与 `super` 复用、接口与多实现、运行时多态、枚举、封装与访问控制。
@@ -32,9 +33,9 @@
 |---|---|
 | 语言 | Java 17（`maven.compiler.release=17`，本机使用 JDK 21 构建） |
 | 构建 | Maven 3.9+（`pom.xml`，未提交 Maven Wrapper） |
-| 测试 | JUnit Jupiter 5.11.4（test 范围） |
-| 运行期依赖 | Gson 2.11.0（由 maven-shade-plugin 打入可执行 JAR，运行时无需额外 classpath） |
-| 持久化 | 本地 JSON 文件（UTF-8），无数据库、无 Spring/MyBatis |
+| 测试 | JUnit Jupiter 5.11.4（仅 test 范围） |
+| 运行期依赖 | 无（纯 JDK；可执行 JAR 直接运行） |
+| 数据存储 | 固定容量数组 + 字符串处理，单进程内存存储 |
 | 版本 | `0.2.0-stage2`（里程碑标签 `stage2-storage`） |
 
 ## 项目结构
@@ -46,27 +47,25 @@ Library-management-system/
 ├── docs/
 │   ├── 项目开发计划.md          # 六阶段开发计划与考核要求对照
 │   ├── 阶段1设计说明.md         # 阶段1需求分析、类设计、核心代码与测试说明
-│   ├── 阶段2设计说明.md         # 轻量三层、JSON 格式、仓储/服务设计、恢复与回滚
-│   ├── diagrams/               # 后续阶段图表
+│   ├── 阶段2设计说明.md         # 数组管理类、字符串处理、菜单流程、测试说明
 │   └── planning/               # 工作记忆：task_plan / findings / progress
 └── src/
     ├── main/java/
-    │   ├── app/Stage1Demo.java             # 阶段1固定日期演示程序
+    │   ├── app/
+    │   │   ├── LibrarySystem.java          # 阶段2主程序入口（可执行 JAR 入口）
+    │   │   └── Stage1Demo.java             # 阶段1固定日期演示程序
+    │   ├── manager/
+    │   │   ├── BookManager.java            # 图书数组、CRUD、借还、检索、格式化、统计
+    │   │   └── UserManager.java            # 用户数组、CRUD、搜索、筛选、格式化、统计
     │   ├── model/                          # 领域模型与借还规则（阶段1）
-    │   ├── repository/
-    │   │   ├── LibraryRepository.java      # 仓储接口
-    │   │   ├── LibraryData.java            # 一次加载/保存的数据快照
-    │   │   ├── LibraryJsonCodec.java       # 领域对象 ↔ JSON
-    │   │   ├── InMemoryLibraryRepository.java
-    │   │   └── JsonFileLibraryRepository.java
-    │   ├── service/
-    │   │   ├── LibraryService.java         # 业务编排、一致性校验、失败回滚
-    │   │   └── SampleData.java             # 首次运行种子数据
-    │   └── ui/Stage2Demo.java              # 阶段2演示程序（可执行 JAR 入口）
+    │   └── ui/
+    │       └── Menu.java                   # 控制台主菜单、子菜单、输入校验与提示
     └── test/java/
-        ├── model/                          # 阶段1测试 56 个 + BorrowStateRestoreTest 5 个
-        ├── repository/                     # LibraryJsonCodecTest 6 个 + JsonFileLibraryRepositoryTest 8 个
-        └── service/LibraryServiceTest.java # 12 个
+        ├── app/LibrarySystemTest.java      # 2 个
+        ├── manager/BookManagerTest.java    # 14 个
+        ├── manager/UserManagerTest.java    # 14 个
+        ├── model/                          # 阶段1测试 56 个
+        └── ui/MenuTest.java                # 32 个
 ```
 
 ## 快速开始
@@ -74,154 +73,126 @@ Library-management-system/
 环境要求：JDK 17 及以上、Maven 3.9 及以上。以下命令在仓库根目录执行。
 
 ```powershell
-# 1. 运行全部单元测试（87 个）
+# 1. 运行全部单元测试（118 个）
 mvn test
 
 # 2. 打包（自动执行测试）并生成可执行 JAR
 mvn clean package
 
-# 3. 运行阶段 2 演示程序（Windows PowerShell / CMD）
+# 3. 启动控制台系统（Windows PowerShell / CMD）
 java -jar target\library-0.2.0-stage2.jar
 
-# 可选：把数据目录指定到其他位置，便于演示“首次运行”
-java -jar target\library-0.2.0-stage2.jar D:\temp\library-data
+# 阶段 1 模型演示（可选）
+java -cp target\library-0.2.0-stage2.jar app.Stage1Demo
 ```
 
-也可以直接用 IntelliJ IDEA 打开仓库根目录的 `pom.xml`，运行 `ui.Stage2Demo.main`；阶段 1 演示可运行 `app.Stage1Demo.main`（或 `java -cp target\library-0.2.0-stage2.jar app.Stage1Demo`）。
+也可以用 IntelliJ IDEA 打开仓库根目录的 `pom.xml`，运行 `app.LibrarySystem.main` 启动控制台系统，或运行 `app.Stage1Demo.main` 查看阶段 1 规则演示。
 
-`Stage2Demo` 使用固定业务日期（借阅日 `2026-03-01 10:00`、模拟当前日 `2026-05-10 10:00`），每次运行流程一致：若数据目录为空则写入种子数据；借出 B001、B002；模拟重启验证恢复与罚款；归还两本书；再次模拟重启验证归零。重复运行同一数据目录不会重复生成种子数据。
+## 控制台使用说明
 
-## 数据存储
+启动后显示系统标题、`系统初始化完成！`、已加载的示例图书/用户数量，然后进入主菜单：
 
-### 文件位置与备份
-
-| 文件 | 说明 |
+| 主菜单 | 功能 |
 |---|---|
-| `data/library.json` | 主数据文件，UTF-8，格式化 JSON，中文原样保存 |
-| `data/library.json.bak` | 上一次成功保存前的主文件副本；首次保存时不存在 |
+| `1` | 用户登录：输入用户编号，按用户类型进入对应菜单 |
+| `2` | 图书浏览：列出全部图书 |
+| `0` | 退出系统 |
 
-`data/` 已写入 `.gitignore`，运行数据不会提交到仓库。数据目录默认相对于**当前工作目录**；演示程序可传入目录参数覆盖。
+登录后菜单按角色区分：
 
-### 文件格式（`schemaVersion: 1`）
+| 角色 | 菜单功能 |
+|---|---|
+| 学生 / 教师 | `2` 借阅图书；`3` 归还图书；`4` 查看我的借阅；`0` 登出系统 |
+| 管理员 | `1` 图书管理；`2` 用户管理；`3` 系统统计；`0` 登出系统 |
 
-```json
-{
-  "schemaVersion": 1,
-  "savedAt": "2026-12-19T10:10:06.049+08:00",
-  "books": [
-    {
-      "id": "B001",
-      "title": "Java编程思想",
-      "author": "Bruce Eckel",
-      "isbn": "978-7-111-21382-6",
-      "category": "TEXTBOOK",
-      "pageCount": 880,
-      "available": false,
-      "borrowerId": "S001",
-      "borrowDate": "2026-03-01T10:00:00+08:00",
-      "dueDate": "2026-04-30T10:00:00+08:00"
-    }
-  ],
-  "users": [
-    { "type": "STUDENT", "id": "S001", "name": "张三", "studentId": "2026001" },
-    { "type": "TEACHER", "id": "T001", "name": "李老师", "teacherId": "JS0001" },
-    { "type": "LIBRARIAN", "id": "L001", "name": "王老师", "employeeId": "GY0001" }
-  ]
-}
-```
+**图书管理**：`1` 添加图书、`2` 删除图书、`0` 返回上级。添加图书依次输入编号、书名、作者（可留空）、ISBN（可留空）、分类编号（1 教材类 / 2 参考书类 / 3 小说类 / 4 期刊类）；输入 `0` 可取消。
 
-- `savedAt` 是快照保存时刻；`borrowDate` / `dueDate` 使用带时区偏移的 ISO-8601 字符串（本机为 `+08:00`），读回时还原为同一时刻的 `java.util.Date`。
-- 在馆图书省略 `borrowerId`、`borrowDate`、`dueDate`，只保留 `"available": true`；借出图书必须同时有借阅者 ID 与两个日期。
-- `users[].type` 为 `STUDENT` / `TEACHER` / `LIBRARIAN`，分别携带学号 / 教师编号 / 工号；密码与借阅历史尚未在本阶段引入。
-- 用户已借数量 `borrowedCount` **不写入文件**，由借出图书重建，避免两份数据不一致。
+**用户管理**：`1` 添加用户、`2` 删除用户、`3` 显示所有用户、`4` 用户统计、`0` 返回上级。添加用户依次选择类型（1 学生 / 2 教师 / 3 管理员）、输入用户编号、姓名、学号/教师编号/工号；输入 `0` 可取消。
 
-### 首次运行的种子数据
+**借阅 / 归还**：按提示输入图书编号，输入 `0` 取消。借阅只允许在借阅上限内且图书可借；学生不可借参考书。归还只能归还自己当前借阅的图书。
 
-| 用户 ID | 姓名 | 类型 | 上限 | 身份字段 |
-|---|---|---|---|---:|---|
-| `S001` | 张三 | `STUDENT` | 5 | `studentId=2026001` |
-| `T001` | 李老师 | `TEACHER` | 10 | `teacherId=JS0001` |
-| `L001` | 王老师 | `LIBRARIAN` | 0 | `employeeId=GY0001` |
+### 示例数据
 
-| 图书 ID | 书名 | 作者 | ISBN | 分类 | 页数 |
-|---|---|---|---|---|---:|
-| `B001` | Java编程思想 | Bruce Eckel | 978-7-111-21382-6 | `TEXTBOOK` | 880 |
-| `B002` | 算法导论 | Thomas H. Cormen | 978-7-111-40701-0 | `REFERENCE_BOOK` | 780 |
-| `B003` | 三体 | 刘慈欣 | 978-7-536-69293-0 | `FICTION` | 302 |
-| `B004` | 计算机学报 | 中国计算机学会 | 0254-4164 | `PERIODICAL` | 180 |
+启动时 `BookManager` 批量添加 9 本示例图书，`UserManager` 添加 6 个示例用户（管理员 1、教师 2、学生 3）。可直接用下列编号登录体验：
 
-### 保存与恢复机制
+| 用户编号 | 姓名 | 类型 | 角色菜单 |
+|---|---|---|---|
+| `L001` | 管理员 | 管理员 | 图书管理 / 用户管理 / 系统统计 |
+| `T001` | 张教授 | 教师 | 借阅 / 归还 / 我的借阅 |
+| `T002` | 李教授 | 教师 | 借阅 / 归还 / 我的借阅 |
+| `S001` | 王小明 | 学生 | 借阅 / 归还 / 我的借阅 |
+| `S002` | 李小红 | 学生 | 借阅 / 归还 / 我的借阅 |
+| `S003` | 赵小刚 | 学生 | 借阅 / 归还 / 我的借阅 |
 
-**保存（`JsonFileLibraryRepository.save`）**
+| 图书编号 | 书名 | 作者 | ISBN | 分类 |
+|---|---|---|---|---|
+| `B001` | Java编程思想 | Bruce Eckel | 978-7-111-21382-6 | 教材类 |
+| `B002` | 算法导论 | Erich Gamma | 978-7-111-07575-2 | 教材类 |
+| `B003` | 代码大全 | Steve McConnell | 978-7-111-18777-6 | 教材类 |
+| `B004` | JavaEE | Steve McConnell | 978-7-111-15847-2 | 参考书类 |
+| `B005` | 设计模式 | Erich Gamma | 978-7-111-12575-8 | 参考书类 |
+| `B006` | 三体 | 刘慈欣 | 978-7-5366-9293-0 | 小说类 |
+| `B007` | 兄弟 | 余华 | 978-7-5063-8649-8 | 小说类 |
+| `B008` | 计算机科学 | 计算机科学杂志社 | 1002-137X | 期刊类 |
+| `B009` | 昭通学院学报 | 昭通学院出版社 | 1005-1805 | 期刊类 |
 
-1. `LibraryJsonCodec.encode` 生成完整 JSON；
-2. 在数据目录内创建临时文件并写入 UTF-8 内容；
-3. 若主文件存在，先复制为 `library.json.bak`（保留上一版本）；
-4. 将临时文件原子移动到主文件（`ATOMIC_MOVE + REPLACE_EXISTING`，文件系统不支持时回退为普通替换）；
-5. 无论成功失败，`finally` 清理临时文件。I/O 异常包装为 `IllegalStateException("保存馆藏数据文件失败：…")`。
+> 当前阶段按用户编号登录，尚未加入密码校验；密码登录与权限凭据在后续阶段（阶段 6）实现。
 
-**加载（`JsonFileLibraryRepository.load`）**
-
-| 主文件 | 备份 | 行为 |
-|---|---|---|
-| 有效 | 任意 | 直接解码主文件 |
-| 不存在 | 存在且有效 | 从备份恢复，原子写回主文件 |
-| 损坏 | 存在且有效 | 记录主文件错误，从备份恢复并修复主文件（备份保留） |
-| 损坏 / 不存在 | 不存在 / 也损坏 | 抛出 `IllegalStateException`，消息说明损坏且备份不可用或没有备份 |
-
-**服务层加载校验（`LibraryService`）**
-
-- 拒绝空用户/空图书、用户 ID 重复、图书 ID 重复；
-- 重置每个用户的派生计数，再逐本统计借出图书：借阅者不存在、借阅者引用不一致、超借阅上限均抛 `IllegalStateException`（“馆藏数据不一致：…”）；
-- 通过 `Book.restoreBorrowState` 同时恢复借阅者引用与日期，保证 `returnItem()`、`calculateFine()` 等原有模型行为可用。
-
-### 变更与回滚
-
-`LibraryService` 的 `addBook` / `addUser` / `removeBook` / `removeUser` / `borrowBook` / `returnBook` 在修改内存后立即调用仓储保存。若 `save` 抛出 `RuntimeException`，按相反操作回滚内存（例如借阅回滚会归还图书并减少用户计数；归还回滚会恢复借阅者、日期与计数），再把原异常抛出，确保内存与磁盘旧快照一致。对应测试使用 `ToggleRepository` 在指定时刻模拟保存失败。
-
-## 轻量三层架构
+## 阶段 2 架构与实现要点
 
 ```mermaid
 flowchart LR
-    UI["ui<br/>Stage2Demo / 后续菜单"] --> SVC["service<br/>LibraryService<br/>业务编排 · 校验 · 回滚"]
-    SVC --> REPO["repository<br/>LibraryRepository<br/>JSON 编解码 · 文件/内存实现"]
-    SVC --> MODEL["model<br/>Book · User 体系<br/>借期/资格/上限/罚款规则"]
-    REPO --> FILE["data/library.json<br/>+ library.json.bak"]
+    APP["app.LibrarySystem<br/>程序入口"] --> UI["ui.Menu<br/>控制台菜单 · 输入校验 · 角色分流"]
+    UI --> BM["manager.BookManager<br/>Book[100] · 图书 CRUD · 借还 · 检索 · 统计"]
+    UI --> UM["manager.UserManager<br/>User[50] · 用户 CRUD · 搜索 · 筛选 · 统计"]
+    BM --> MODEL["model<br/>Book · User 体系 · 借期/资格/罚款规则"]
+    UM --> MODEL
 ```
 
-- **依赖方向单一**：`ui → service → repository`，`model` 被各层共享；`repository` 不依赖 `service`/`ui`。
-- **为什么选轻量三层**：满足指导书对分层与可维护性的要求，同时避免在课程设计中引入重量级框架；结构清晰、每层可独立测试，后续阶段可在原位置演进（Map 索引、自定义异常、锁）而不推翻现有代码。
-- 阶段 2 不引入接口爆炸：仅一个仓储接口、一个服务类、两套仓储实现；详细设计见 [阶段 2 设计说明](docs/阶段2设计说明.md)。
+- **轻量分层**：`app/ui` 表现层 → `manager` 数据管理类 → `model` 领域模型。`Menu` 只调用管理类公开方法，不直接访问 `books[]`、`users[]` 等字段。
+- **容量与越界**：`MAX_BOOKS = 100`、`MAX_USERS = 50`；添加前检查 `count >= 容量`；删除时将后续元素前移并清空末尾引用；数组满、空或索引不合法均有防护与测试。
+- **返回副本**：`getAvailableBooks()`、`getBorrowedBooks()`、`getBooksBorrowedByUser()`、`searchUsersByName()`、`getUsersByType()`、`getUsers()` 都返回新数组，调用方不能通过修改返回数组影响内部存储。
+- **借还状态**：借阅成功后 `Book` 同步用户已借数量；`getBooksBorrowedByUser()` 按应还日期升序返回；用户仍有未归还图书时 `UserManager.deleteUser()` 拒绝删除。
+- **格式化输出**：图书行含编号、状态、ISBN、书名、作者；用户行含编号、姓名、中文角色、已借数量/上限；统计输出总数量、可借/已借、学生/教师/管理员数量、剩余容量。
+- **输入与 EOF**：`Menu` 通过 `Scanner.nextLine()` 读取并 `trim()`；数字解析失败循环提示；遇到输入结束（EOF）时返回退出标志，所有菜单循环都能结束，不抛出异常或死循环。
 
-## 阶段 2 演示输出节选
+详细设计与测试对照见 [阶段 2 设计说明](docs/阶段2设计说明.md)。
 
-首次运行（空数据目录）：
+## 阶段 2 运行验证
+
+四组脚本化输入已实际运行 `target/library-0.2.0-stage2.jar`（`_work/stage2-demo-*-input.txt` / `*-output.txt`），全部正常退出：
+
+| 场景 | 关键操作 | 验证结果 |
+|---|---|---|
+| 图书浏览 | 主菜单 `2` → 返回/退出 | 显示 9 本示例图书及“共 9 本图书”，随后退出 |
+| 学生借还 | `S001` 登录 → 借 `B001` → 查看我的借阅 → 归还 → 查看 → 登出 | 借阅成功并给出应还日期；我的借阅出现 `B001`；归还后借阅列表为空；正常登出 |
+| 管理员维护 | `L001` 登录 → 系统统计 → 添加/删除图书 `B100` → 添加/删除用户 `S010` → 显示用户 → 用户统计 → 退出 | 添加、删除、显示、统计均成功；图书/用户数量回到初始值 |
+| 非法输入 | 主菜单输入 `abc` → 重新输入；学生借参考书 `B004`；输入无效菜单 `9` | 提示 `请输入有效的数字: ` 后重试；借阅按规则失败；提示 `无效的选择，请重新输入！` |
+
+示例输出节选（学生 `S001` 借阅 `B001`）：
 
 ```text
-================ 图书馆管理系统 · 阶段2：数据存储演示 ================
-数据目录：…\Library-management-system\data
-首次运行：已生成种子数据（3 个用户、4 本图书）并写入数据文件。
----- 1. 借阅并自动保存 ----
-借阅 B001（学生 S001）：true
-借阅 B002（教师 T001）：true
-学生尝试借参考书 B002：false（规则拦截）
----- 2. 模拟重启：新建 repository 与 service，仅从文件恢复 ----
-  B001 | 借阅者 S001 | 借出 2026-03-01 10:00:00 | 应还 2026-04-30 10:00:00 | 逾期 10 天 | 罚款 3.00 元
-  B002 | 借阅者 T001 | 借出 2026-03-01 10:00:00 | 应还 2026-03-31 10:00:00 | 逾期 40 天 | 罚款 40.00 元
----- 3. 归还并再次模拟重启 ----
-归还 B001：true
-归还 B002：true
-  用户ID：S001 | … | 已借：0/5
-  用户ID：T001 | … | 已借：0/10
-阶段2 演示完成：借阅状态、应还日期与用户借阅数量均可跨实例恢复。
-```
+====================================
+    简易图书馆管理系统实训2
+====================================
+系统初始化完成！
+已加载 9 本图书
+已加载 6 个用户
 
-已有数据时再次运行会显示 `检测到已有数据：已从数据文件恢复馆藏。`，不会重新写入种子数据；演示结束后两本书均已归还在馆、用户计数归零。演示程序只负责展示阶段 2 的读写流程，完整交互菜单在阶段 6 实现。
+欢迎使用图书馆管理系统！
+...
+借阅成功！《Java编程思想》应还日期：2027-02-18
+...
+归还成功！《Java编程思想》已归还。
+...
+用户 王小明 已登出！
+感谢使用图书馆管理系统，再见！
+```
 
 ## 测试与验证
 
 ```text
-Tests run: 87, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 118, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
 ```
 
@@ -232,17 +203,17 @@ BUILD SUCCESS
 | `BorrowRuleTest` | 15 | 借期矩阵、参考书限制、重复借阅、管理员限制、上限、归还与日期防御性拷贝 |
 | `OverdueFineTest` | 10 | 应还时刻/前后 1 分钟、24 小时进位、费率、未借出/已归还/null |
 | `LibrarianTest` | 11 | 阶段 1 管理员目录与罚款处理（保留回归） |
-| `BorrowStateRestoreTest` | 5 | 借阅状态恢复、日期必填、借阅者引用一致、无借阅者清理、计数重置 |
-| `LibraryJsonCodecTest` | 6 | 编解码往返、空快照、空白/null/非法 JSON、版本、未知枚举与类型、缺字段 |
-| `JsonFileLibraryRepositoryTest` | 8 | 空目录、往返与 Unicode、备份保留、主文件损坏回退修复、主文件缺失恢复、主备均坏/无备份报错、空快照落盘 |
-| `LibraryServiceTest` | 12 | 增删查、借还校验、限额、跨实例恢复、计数重建与超限、重复 ID/悬空借阅者、保存失败回滚、种子初始化 |
-| **合计** | **87** | 全部使用固定日期与 `@TempDir`，不依赖真实时钟与用户目录，结果可重复 |
+| `BookManagerTest` | 14 | 容量 100、添加/删除/查找、空位复用、可借/已借/按用户过滤与排序、格式化、统计、借还 |
+| `UserManagerTest` | 14 | 容量 50、添加/删除/查找/更新、姓名模糊搜索、按类型筛选、格式化、统计、删除保护 |
+| `MenuTest` | 32 | 主菜单/角色菜单、登录、借还、取消与空值、管理员增删图书/用户、统计、无效输入重试、EOF 退出 |
+| `LibrarySystemTest` | 2 | 入口初始化、启动输出与菜单衔接 |
+| **合计** | **118** | 使用 `ByteArrayInputStream`/`ByteArrayOutputStream` 重定向输入输出，测试可重复且不依赖真实键盘输入 |
 
-阶段 2 构建验证记录：
+构建验证记录（2026-12-20）：
 
-- `mvn -B clean test`：`Tests run: 87, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`。
-- `mvn -B clean verify`：87 个测试通过，shade 生成 `target/library-0.2.0-stage2.jar`（约 350 KB，已包含 Gson）。
-- 新目录首次运行 JAR 与已有 `data/` 再次运行 JAR 均 exit 0；后者识别已有数据并从文件恢复，验证重复运行幂等。
+- `mvn -B clean verify`：118 个测试全部通过，`BUILD SUCCESS`；生成 `target/library-0.2.0-stage2.jar`（约 37 KB，纯 JDK，无运行期依赖）。
+- 四组控制台脚本运行 JAR 全部 `exit=0`，标准错误输出为空，中文 UTF-8 显示正常。
+- `mvn -B clean verify` 日志见 `_work/stage2-guide-verify.log`（工作目录临时资料，不纳入版本库）。
 
 ## 业务规则（阶段 1 已实现，阶段 2 原样保留）
 
@@ -266,7 +237,7 @@ BUILD SUCCESS
 | `Teacher` | `TEACHER` | 10 | 可借所有分类，借期更长 |
 | `Librarian` | `LIBRARIAN` | 0 | 不可借阅；负责馆藏维护与罚款处理 |
 
-> 指导书未给出教师的具体上限，本设计取 10（高于学生的 5），并在 `Teacher.MAX_BORROW_LIMIT` 中常量化。
+> 指导书未给出教师的具体上限，本设计取 10（高于学生的 5），并在 `Teacher` 中常量化。
 
 ### 逾期与罚款
 
@@ -287,22 +258,23 @@ BUILD SUCCESS
 | 阶段 | 内容 | 状态 |
 |---|---|---|
 | 1 | 项目基础框架搭建（领域模型、规则、测试、演示） | ✅ 已完成（`stage1-framework`） |
-| 2 | 数据存储实现（轻量三层、JSON 持久化、备份恢复、重启可恢复） | ✅ 已完成（`stage2-storage`） |
-| 3 | 集合优化与泛型应用（List/Map/Set、泛型仓储、搜索排序、续借、借阅历史） | ⏳ 计划中 |
+| 2 | 数据存储实现（数组与字符串、BookManager/UserManager、控制台菜单） | ✅ 已完成（`stage2-storage`，2026-12-20） |
+| 3 | 集合优化与泛型应用（List/Map/Set、泛型、搜索排序、续借、借阅历史） | ⏳ 下一步，待指导书 |
 | 4 | 异常处理与系统健壮性（自定义异常体系、校验、日志、边界测试） | ⏳ 计划中 |
 | 5 | 多线程与并发处理（锁、线程池、并发借还测试） | ⏳ 计划中 |
-| 6 | 系统整合、界面优化与项目报告（登录与角色菜单、Word 报告、演示视频、`v1.0.0`） | ⏳ 计划中 |
+| 6 | 系统整合、界面优化与项目报告（密码登录、Word 报告、演示视频、`v1.0.0`） | ⏳ 计划中 |
 
 每个阶段完成后都会提交、推送并打里程碑标签。完整计划见 [项目开发计划](docs/项目开发计划.md)。
 
 ## 已知边界（阶段 2）
 
-- **无并发保护**：`LibraryService` 与文件仓储当前未加锁，多线程同时借还将在阶段 5 通过锁/并发测试解决；当前面向单线程演示与测试。
-- **异常仍为 JDK 内置类型**：业务失败返回 `false`，参数/数据问题抛 `IllegalArgumentException`/`IllegalStateException`；自定义异常体系、日志与统一错误码在阶段 4 引入。
-- **线性查找**：`LibraryService` 内部暂用 `ArrayList` 线性查找，阶段 3 改为 `Map` 索引与泛型仓储。
-- **备份只保留一份**：`.bak` 保存最近一次成功保存前的主文件；若连续写入损坏数据并覆盖备份，则无法恢复更早版本。
-- **尚无登录与密码**：用户仅保存身份字段，密码、权限菜单、续借、借阅历史与统计在阶段 3/6 实现。
-- `Librarian.managedBooks` 是阶段 1 指导书要求的内存目录，保留以兼容旧测试；系统馆藏以 `LibraryService` + `LibraryRepository` 为唯一数据源，不随 `Librarian` 实例持久化。
+- **内存数据不持久化**：按本阶段任务书使用数组与字符串；退出后新增、删除、借还状态不保留，下次启动恢复示例数据。文件持久化不属于本阶段验收内容。
+- **线性查找与固定容量**：按 ID 查找为遍历数组；容量上限分别为 100 本图书、50 个用户。阶段 3 再按指导书引入集合与泛型优化。
+- **无并发保护**：当前面向单线程控制台；多线程同时借还将在阶段 5 通过锁与并发测试解决。
+- **异常仍为 JDK 内置类型**：业务失败返回 `false`，非法参数抛 `IllegalArgumentException`；自定义异常体系与日志在阶段 4 引入。
+- **尚无密码、续借、借阅历史与罚款缴纳菜单**：本阶段只按用户编号登录并按角色显示菜单；密码与权限凭据、续借、借阅历史在后续阶段实现，模型层的借期/逾期/罚款规则已保留。
+- **`Librarian.managedBooks` 为阶段 1 兼容目录**：阶段 2 系统馆藏由 `BookManager` 的数组统一管理；`Librarian` 原有 `addBook/removeBook/processFine` 保留并通过阶段 1 回归测试。
+- **菜单默认输出中文**：Windows 终端需使用 UTF-8 编码（如 `chcp 65001`）以正常显示中文；ID/英文搜索忽略大小写，姓名模糊搜索使用 `Locale.ROOT` 小写匹配。
 
 ## 文档
 

@@ -1,44 +1,51 @@
 # 进度日志
 
+> 当前状态（2026-12-20）：**实训 2「数据存储实现」已按《实训2.doc》纠正并完成**——固定容量数组 + 字符串处理 + 控制台菜单，118 个测试全部通过。此前按 JSON 持久化完成的版本是误读任务书的阶段性记录，已废弃并移除，仅保留在下文作历史说明。
+
 ## 2026-12-19 · 阶段 0–1 启动
 
-- 读取 `实训1.doc`：通过 Word COM 转为 `_work/实训1_extracted.docx`，再用 python-docx 完整提取正文与表格（提取结果 3.7K tokens，含 5 张表）。
+- 读取 `实训1.doc`：通过 Word COM 转为 `_work/实训1_extracted.docx`，再用 python-docx 完整提取正文与表格（含 5 张表）。
 - 读取评分表图片：确认三项提交物（源代码 Git/ZIP、Word 报告、5–8 分钟 MP4）。
 - 探测远程仓库：经本地代理访问 GitHub API，确认仓库为 public、空仓库、默认分支 `main`；凭据可用。
-- 探测工具链：JDK 21、IntelliJ 自带 Maven 3.9.11、Maven Central 可达。
-- 初始化本地仓库 `Library-management-system/`（`main`，remote origin 已配置，仓库级代理已配置）。
+- 探测工具链：JDK 21、Maven、Maven Central 可达；初始化本地仓库 `Library-management-system/`（`main`，remote origin 与仓库级代理已配置）。
 - 输出六阶段开发计划与工作记忆文件。
 
-## 待办 / 下一步
-
-- ~~编写 `pom.xml` 与 model 层源码~~（已完成）
-- ~~编写 JUnit 5 测试与 `Stage1Demo`~~（已完成）
-- ~~构建、测试、运行演示~~（已完成）
-- ~~分步提交推送并打 `stage1-framework` 标签~~（已完成，见下）
-
-## 2026-12-19 · 阶段 1 实现、验证与交付
+## 2026-12-19 · 阶段 1 实现、验证与交付（已完成）
 
 - **模型层**：在 `src/main/java/model/` 实现 `LibraryItem`（静态 `totalItems`、抽象 `getType/getDetails`、必填校验）、`BookCategory`（4 个枚举值 + 中文显示名）、`IBorrowable`、`IReturnable`、`Book`（借阅/归还/逾期/罚款，规则内聚）、`User`、`Student`、`Teacher`、`Librarian`（上限 0、内存馆藏增删查、`processFine` 两重载）。
 - **测试**：`src/test/java/model/` 5 个测试类 + `TestSupport` 固定日期工具，共 56 个用例；`mvn -B test` 结果 `Tests run: 56, Failures: 0, Errors: 0, Skipped: 0`、`BUILD SUCCESS`。
-- **演示**：`app.Stage1Demo` 使用固定借阅日 2026-03-01 10:00 与模拟当前日 2026-05-10 10:00，七个小节覆盖创建/多态/借阅资格与借期/上限拦截/逾期罚款/归还同步/馆藏管理。`mvn -B -q package` 成功，`java -jar target\library-0.1.0-stage1.jar` exit 0，中文 UTF-8 输出正常；罚款 3.00 / 40.00 / 20.00 / 8.00 元，归还后用户计数 1/5 → 0/5、教师 2/10 → 0/10，归还后罚款 0.00 元，totalItems = 10。
-- **提交**：`c88a593 feat(model): implement stage 1 OO domain model`（pom.xml + 9 个 model 类）；`f0ad1b2 test(model): add JUnit suite and stage 1 demo`（6 个测试文件 + Stage1Demo）；`docs: complete stage 1 README, design notes and progress`（README、阶段1设计说明、planning 更新）。
-- **交付物**：`README.md`、`docs/阶段1设计说明.md`（含类图、核心代码说明、测试表、局限与阶段2衔接）；构建产物 `target/library-0.1.0-stage1.jar`（被 .gitignore 忽略，可本地重新生成）。
-- **里程碑**：附注标签 `stage1-framework`，已推送 `main` 与标签到 GitHub。
+- **演示**：`app.Stage1Demo` 使用固定借阅日 2026-03-01 10:00 与模拟当前日 2026-05-10 10:00，七个小节覆盖创建/多态/借阅资格与借期/上限拦截/逾期罚款/归还同步/馆藏管理。`java -jar target\library-0.1.0-stage1.jar` exit 0，中文 UTF-8 输出正常；罚款 3.00 / 40.00 / 20.00 / 8.00 元，归还后同步计数与罚款归零均符合预期。
+- **提交与里程碑**：`c88a593`（pom + 9 个 model 类）、`f0ad1b2`（6 个测试文件 + Stage1Demo）、阶段 1 文档提交；附注标签 `stage1-framework` 已推送 GitHub，`main` 已同步。
+- **交付物**：`README.md`、`docs/阶段1设计说明.md`；构建产物 `target/library-0.1.0-stage1.jar`（被 .gitignore 忽略，可本地重新生成）。
 
-## 2026-12-19 · 阶段 2 实现、验证与交付（轻量三层）
+## 2026-12-19 · 阶段 2 首次尝试（历史记录：误按轻量三层 + JSON 实现，已废弃）
 
-- **用户决策**：对分层问题回复“那就用轻量三层”。采用 `ui → service → repository`、`model` 贯穿；不引入 Spring/MyBatis/数据库，Gson 2.11.0 负责 JSON 编解码并由 `maven-shade-plugin` 打进单一可执行 JAR；版本升至 `0.2.0-stage2`，主类 `ui.Stage2Demo`。
-- **模型恢复能力**：`Book.restoreBorrowState(...)` 恢复借阅者/日期并重算可用状态；`User.resetBorrowedCount()` 清除派生计数；`Librarian.managedBooks` 仅作为阶段 1 指导书兼容目录，系统馆藏由 service + repository 统一管理。
-- **仓储层**（`src/main/java/repository/`）：`LibraryRepository`、`LibraryData` 快照、`InMemoryLibraryRepository`、`LibraryJsonCodec`（私有 DTO、schemaVersion=1、UTF-8 中文不转义、拒绝未知类型/非法日期/缺字段）、`JsonFileLibraryRepository`（同目录临时文件 → 主文件存在时复制 `.bak` → 原子替换/回退普通替换 → finally 清理；主文件损坏/缺失且有有效备份则恢复并修复主文件；无可用备份给出明确异常）。
-- **服务层**（`src/main/java/service/`）：`LibraryService` 提供 `getBooks/getUsers/findBookById/findUserById/addBook/addUser/removeBook/removeUser/borrowBook/returnBook/calculateFine`；加载时校验重复 ID、悬空借阅者、上限，并先清零再按借出图书重建 `borrowedCount`；每次成功变更立即保存，保存异常时逆操作回滚并重抛原异常；`SampleData` 仅在空馆藏写入 3 用户/4 图书种子。
-- **演示**：`ui.Stage2Demo` 支持默认 `data/` 或命令行指定数据目录；首次生成种子，已有数据识别恢复；演示借阅 → 重启恢复计数 → 逾期罚款（3.00 / 40.00 元）→ 归还 → 再次重启计数归零且在馆。
-- **测试**：新增 31 个（`BorrowStateRestoreTest` 5、`LibraryJsonCodecTest` 6、`JsonFileLibraryRepositoryTest` 8、`LibraryServiceTest` 12），总计 **87 个**。`mvn -B clean test` 与 `mvn -B clean verify` 均 `Tests run: 87, Failures: 0, Errors: 0, Skipped: 0`、`BUILD SUCCESS`。
-- **运行验证**：`target\library-0.2.0-stage2.jar`（358343 字节）在新目录（`_work/stage2-fresh-data`）首次运行 exit 0，写入种子并完成重启恢复演示；在已有 `data/` 上连续运行两次均 exit 0、输出“检测到已有数据：已从数据文件恢复馆藏。”且不重复追加种子。`data/library.json` 与 `data/library.json.bak` 已生成并被 `.gitignore` 忽略。
-- **文档**：重写 `README.md`（技术栈、目录、快速开始、数据文件与 JSON 示例、保存/恢复机制、三层图、演示节选、87 测试表、路线图、已知边界）；新增 `docs/阶段2设计说明.md`（架构、Schema、流程、回滚、测试、验证证据、取舍与阶段 3 衔接）；同步 `docs/项目开发计划.md`（阶段 1、2 已完成，阶段 2 WBS 2-1..2-9 全 ✅，阶段 3 标为下一步）与 `docs/planning/task_plan.md`、`findings.md`。
-- **提交**：`1f22f71 feat(storage): add lightweight three-tier JSON persistence`（.gitignore、pom.xml、Book/Librarian/User、repository/service/ui 共 13 文件）；`0e55771 test(storage): cover restore, codec, file recovery and service rollback`（4 个测试文件）；本次文档提交 `docs: complete stage 2 README, design notes and progress`。
-- **已知边界**：尚未加业务级并发锁（阶段 5）、未建自定义异常与日志体系（阶段 4）、仓储仍用线性查找（阶段 3）；本阶段不实现登录/密码，`Stage2Demo` 是存储流程演示而非完整交互菜单。
+- 用户曾就分层问题回复“那就用轻量三层”。当时据此采用 `ui → service → repository`，Gson 2.11.0 + `maven-shade-plugin`，版本 `0.2.0-stage2`、主类 `ui.Stage2Demo`。
+- 当时实现了 `repository`（`LibraryRepository`、`LibraryData`、`InMemoryLibraryRepository`、`LibraryJsonCodec`、`JsonFileLibraryRepository`）、`service`（`LibraryService`、`SampleData`）、`Book.restoreBorrowState`/`User.resetBorrowedCount`，新增 31 个测试，总计 87 个通过；曾生成 `data/library.json` 与备份。
+- 提交 `1f22f71`、`0e55771` 与对应文档提交，并曾推送 `main` 与旧 `stage2-storage` 标签。
+- **2026-12-20 核对《实训2.doc》后确认该方案不符合本阶段任务书**（任务书要求数组与字符串、四个管理/菜单类，不要求持久化）。以上代码、测试、依赖、数据与旧标签内容均已废弃，相关文件已从工作树移除；保留此条仅为记录偏差与纠正过程。
 
-## 下一步（待用户确认后开始）
+## 2026-12-20 · 阶段 2 按《实训2.doc》重做、验证与交付
 
-- 阶段 3：集合优化与泛型应用——引入 `Map` 索引、`Set` 去重、泛型仓储/结果类型，支持搜索排序统计、续借与借阅历史；保持 JSON 数据兼容或提供迁移，保证现有 87 个测试回归通过。
-- 阶段 4：异常体系与日志；阶段 5：并发控制与并发测试；阶段 6：登录与角色菜单、续借整合、Word 课程设计报告、5–8 分钟 MP4 演示视频、打包 ZIP 发布 `v1.0.0`。
+- **依据与纠偏**：用户上传 `实训2.doc` 并要求“按阶段执行，这是阶段二要求”。用 Word COM 提取正文到 `_work/stage2_raw.txt` 并归一化为 `_work/stage2_text.txt`（439 段、5 表、13 个内嵌对象）。任务书原文：实验内容“使用数组和字符串实现基础数据管理功能”；验收要求 `BookManager`、`UserManager`、`Menu`、`LibrarySystem`，至少 100 本图书/50 个用户，处理数组越界，字符串搜索与格式化输出，所有访问只能通过方法。
+- **清理**：删除 `src/main/java/repository`、`service`、`ui/Stage2Demo.java` 及对应 4 个测试；移除 Gson/shade；删除旧 `data/`；`pom.xml` 保留 JUnit 5.11.4 与 compiler/surefire/jar，版本 `0.2.0-stage2`，主类 `app.LibrarySystem`，运行期零依赖。
+- **`manager.BookManager`**（248 行）：私有 `Book[100]` + `bookCount`，构造时加入 9 本示例图书（B001–B009，覆盖四类）；实现添加/删除/按 ID 查找/可借列表/已借列表/按用户查询/借阅/归还/显示全部/格式化单本/统计/初始化示例；容量满、重复 ID、空值、未找到、已借出/未借出等情况均有防护；删除前移压缩无空洞；返回数组均为精确长度副本；应还日期排序。
+- **`manager.UserManager`**（261 行）：私有 `User[50]` + `userCount`，构造时加入 6 个示例用户（L001 管理员、T001/T002 教师、S001/S002/S003 学生）；实现添加/删除/按 ID 查找/按姓名忽略大小写包含搜索（先 trim 并转小写）/按类型忽略大小写筛选/更新姓名（trim + 校验）/显示全部/格式化/统计/获取副本；保护当前管理员与仍有借阅的用户不被删除。
+- **`ui.Menu`**（656 行）：构造注入 `BookManager`、`UserManager`，可注入 `Scanner`；主菜单未登录为登录/图书浏览/退出；管理员与普通用户角色菜单分流；普通用户可借阅、归还、查看我的借阅、登出；管理员可增删图书与用户、查看全部、系统统计、登出；输入 `nextLine().trim()`，数字非法重试，越界提示，EOF 哨兵 `Integer.MIN_VALUE` 优雅退出；业务失败返回中文提示；管理员不能借书。
+- **`app.LibrarySystem`**（46 行）：组装两个管理器与菜单，`start()` 打印标题、加载数量、欢迎语并进入主菜单；`main` 直接启动。
+- **模型适配**：`User` 新增 `setName(String)`（非空白校验）；`Book` 移除 `restoreBorrowState`，借阅者引用恢复普通字段；`Librarian` 仅注释更新，阶段 1 的借期、可借资格、罚款、计数同步规则未改，阶段 1 测试全部回归通过。
+- **新增测试 62 个**：`BookManagerTest` 14、`UserManagerTest` 14、`MenuTest` 32、`LibrarySystemTest` 2。覆盖容量满/越界、增删查找、删除前移与空位复用、借还/应还日期/按用户查询、格式化与统计、姓名搜索与类型筛选、改名校验、删除保护、返回副本、角色菜单、无效输入重试、EOF 退出、管理员增删用户/图书等。
+- **最终测试**：`mvn -B clean verify` → `Tests run: 118, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`（日志 `_work/stage2-guide-test.log`、`_work/stage2-guide-verify.log`）。
+- **构建产物**：`target/library-0.2.0-stage2.jar` 37,555 字节，纯 JDK 可执行。
+- **四组交互演示**（`_work/stage2-demo-*-input.txt` / `*-output.txt` / `*-error.txt`，全部 exit=0、stderr 为空）：
+  1. 浏览：主菜单选 2，显示 9 本示例图书后退出；
+  2. 学生借还：`S001` 登录 → 借 `B001` 成功并显示应还日期 → 查看我的借阅 → 归还成功 → 登出 → 退出；
+  3. 管理员维护：`L001` 登录 → 系统统计 → 添加/删除图书 `B100` → 添加/删除用户 `S010` → 显示全部用户 → 用户统计 → 退出；
+  4. 非法输入：`abc` 提示后重试、学生借参考书 `B004` 被拒、无效菜单 `9` 提示后正常退出。
+- **文档**：重写 `README.md`（阶段 2 说明、成果、技术栈、结构、运行、控制台操作、mermaid 分层图、演示证据、118 测试表、阶段 1 规则、路线图、已知边界）；整篇重写 `docs/阶段2设计说明.md`；`docs/项目开发计划.md` 升为 v1.2（阶段 2 WBS 2-1..2-9 全 ✅，阶段 3 改为以实训 3 指导书为准）；重写 `docs/planning/task_plan.md`、`findings.md`、本文件。
+- **Git 交付**：实现、测试、文档分别提交并推送 `main`；`stage2-storage` 附注标签强制更正到最终阶段 2 文档提交并推送；远端 `main` 与标签指向以 `git ls-remote` 核验（见最终交付说明）。
+
+## 下一步（待用户提供阶段指导书后开始）
+
+- **实训 3**：先读取对应 `.doc` 指导书再实施，不提前假设为集合/泛型/续借/历史等具体内容。
+- **后续阶段**：按各自指导书执行异常处理、并发、系统整合与报告；课程最终提交物另含 Word 课程设计报告与 5–8 分钟 MP4 演示视频（当前阶段未开始）。
