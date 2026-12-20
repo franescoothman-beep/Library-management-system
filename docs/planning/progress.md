@@ -1,6 +1,6 @@
 # 进度日志
 
-> 当前状态（2026-12-20）：**实训 2「数据存储实现」已按《实训2.doc》纠正并完成**——固定容量数组 + 字符串处理 + 控制台菜单，118 个测试全部通过。此前按 JSON 持久化完成的版本是误读任务书的阶段性记录，已废弃并移除，仅保留在下文作历史说明。
+> 当前状态（2026-12-20）：**实训 2「数据存储实现」已完成轻量三层版**——固定容量数组 + 字符串处理 + 控制台菜单 + `service.LibraryService` 业务层，134 个测试全部通过。此前按 JSON 持久化完成的版本是误读任务书的阶段性记录，已废弃并移除，仅保留在下文作历史说明。
 
 ## 2026-12-19 · 阶段 0–1 启动
 
@@ -44,6 +44,23 @@
   4. 非法输入：`abc` 提示后重试、学生借参考书 `B004` 被拒、无效菜单 `9` 提示后正常退出。
 - **文档**：重写 `README.md`（阶段 2 说明、成果、技术栈、结构、运行、控制台操作、mermaid 分层图、演示证据、118 测试表、阶段 1 规则、路线图、已知边界）；整篇重写 `docs/阶段2设计说明.md`；`docs/项目开发计划.md` 升为 v1.2（阶段 2 WBS 2-1..2-9 全 ✅，阶段 3 改为以实训 3 指导书为准）；重写 `docs/planning/task_plan.md`、`findings.md`、本文件。
 - **Git 交付**：实现、测试、文档分别提交并推送 `main`；`stage2-storage` 附注标签强制更正到最终阶段 2 文档提交并推送；远端 `main` 与标签指向以 `git ls-remote` 核验（见最终交付说明）。
+
+## 2026-12-20 · 阶段 2 轻量三层增强、验证与交付
+
+- **触发与方案**：用户表示“需要”轻量三层。确认不恢复 JSON/Repository，也不推翻任务书对 `BookManager`/`UserManager` 直接持有数组的要求；新增 `service.LibraryService` 作为业务层，形成 `app/ui → service → manager → model`。`LibraryService` 只持有两个管理类并通过公有方法访问数据，不直接读写数组。
+- **业务层**（`src/main/java/service/LibraryService.java`，267 行）：默认构造创建示例数据；注入构造对空依赖抛 `NullPointerException`。实现登录 `trim`/空值、借阅资格预检（拒绝 `null`、管理员、达到上限）、仅本人归还、删除当前操作人保护、系统统计组合，以及图书/用户维护、搜索筛选、格式化与统计的委托。
+- **表现层重构**：`ui.Menu` 移除 `manager` 导入，字段/构造器只接受 `LibraryService`（可注入 `Scanner`），全部调用改为业务层；`app.LibrarySystem` 作为组合根在构造器内局部创建 `BookManager`、`UserManager`，再创建 `LibraryService` 与 `Menu`，字段只保留业务层与菜单。`MenuTest` 的 setUp/runMenu 同步改为注入业务层，原 32 个菜单用例保持通过。
+- **新增测试 16 个**：`service.LibraryServiceTest` 13 个（默认/注入构造、空依赖、登录、借阅拒绝与上限、参考书角色限制、仅本人/重复归还、删除保护、维护委托、搜索“小红”、类型筛选学生 4/教师 2、改名、防御副本、格式化、展示与系统统计顺序）；`architecture.LayeringTest` 3 个（表现层不依赖 `manager` 包；业务层字段恰为两个管理类且无数组；管理类保留数组/计数/容量及关键方法）。
+- **编译修正**：`LayeringTest` 初版只声明 `throws NoSuchFieldException`，调用 `getMethod` 触发“未报告的异常 java.lang.NoSuchMethodException”，补全 `throws NoSuchFieldException, NoSuchMethodException` 后通过。
+- **最终测试**：`mvn -B clean verify` → `Tests run: 134, Failures: 0, Errors: 0, Skipped: 0`，`BUILD SUCCESS`（`_work/stage3-test3.log`、`_work/stage3-verify.log`）。阶段 1 模型 56 + 阶段 2 新增 78（BookManager 14、UserManager 14、Menu 32、LibrarySystem 2、LibraryService 13、Layering 3）。
+- **构建产物**：`target/library-0.2.0-stage2.jar` 39,585 字节，纯 JDK 可执行。
+- **四组交互演示**：`_work/stage3-demo-{browse,student,admin,invalid}-output.txt` / `-error.txt` 全部 exit 0、stderr 为空。脚本首次用 PowerShell 5.1 的 `ArgumentList`/`StandardInputEncoding` 失败；改用 `$psi.Arguments` + 标准输入流后因 Java 默认 GBK 输出出现乱码；追加 `-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8` 重跑后中文正常：
+  1. 浏览：显示 9 本示例图书后退出；
+  2. 学生借还：`S001` 登录 → 借 `B001` 成功，应还日期 `2027-02-18` → 归还成功 → 登出退出；
+  3. 管理员维护：`L001` 登录 → 系统统计（图书 9/可借 9/已借 0、用户 6）→ 添加/删除 `B100` → 添加/删除 `S010` → 用户统计 6 → 退出；
+  4. 非法输入：`abc` 提示后重试 → `S001` 借参考书 `B004` 被拒 → 主菜单 `9` 提示无效后退出。
+- **文档**：重写 `README.md`、`docs/阶段2设计说明.md`（三层架构、职责、API、134 测试、78 新增、39 KB JAR、新日志与演示证据）；`docs/项目开发计划.md` 升为 v1.3（WBS 新增轻量三层增强，验收与回归基线更新）；重写 `docs/planning/task_plan.md`，更新 `findings.md` 第 6 节与本文件。
+- **Git 交付**：代码与测试提交 `752842a refactor(stage2): introduce lightweight service layer`；文档随后单独提交，推送 `main`；`stage2-storage` 附注标签更新到最终文档提交并强制推送，`git ls-remote` 核验远端 `main` 与标签一致。
 
 ## 下一步（待用户提供阶段指导书后开始）
 

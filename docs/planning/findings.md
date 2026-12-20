@@ -156,3 +156,44 @@
 - 重写 `README.md` 与 `docs/阶段2设计说明.md`，更新 `docs/项目开发计划.md`、`docs/planning/task_plan.md`、`docs/planning/findings.md`、`docs/planning/progress.md`，全部改为数组/字符串阶段 2 的真实内容。
 - Git 交付：审查 `git status`/diff 后分步提交实现、测试、文档；推送 `main`；将 `stage2-storage` 附注标签更正到最终阶段 2 提交并强制推送；用 `git ls-remote` 核验远端 `main` 与标签指向。
 - 后续阶段（集合泛型、异常、并发、整合）须先读取对应实训指导书，不提前实现。
+
+## 6. 阶段2 轻量三层增强（2026-12-20）
+
+### 6.1 需求与架构决策
+
+- 数组版阶段 2 交付后，用户明确表示“需要”轻量三层，并询问 `Librarian` 的作用。最终决定：**不恢复 JSON/Repository，不推翻《实训2.doc》的数组要求**；在保留 `BookManager`/`UserManager` 为数据层的前提下，恢复一个**业务层 `service.LibraryService`**，形成 `app/ui → service → manager → model`。
+- 保留数据层数组的原因：指导书明确要求 `BookManager` 自己持有 `private Book[] books`、`bookCount`、`MAX_BOOKS=100`，`UserManager` 自己持有 `private User[] users`、`userCount`、`MAX_USERS=50`。因此没有把数组迁移到通用 Repository；业务层只是协调者，不保存业务数组。
+- `Librarian` 仍是阶段 1 的管理员模型：负责馆藏维护、`processFine` 等职责，`Librarian.managedBooks` 为阶段 1 兼容目录；阶段 2 实际运行系统的馆藏与用户分别由 `BookManager`/`UserManager` 数组管理，管理员菜单通过 `LibraryService` 操作数据层。管理员在业务层不可借书（`borrowBook` 拒绝 `Librarian`）。
+
+### 6.2 实现事实
+
+- **业务层** `src/main/java/service/LibraryService.java`（267 行）：字段只有 `private final BookManager bookManager` 与 `private final UserManager userManager`；构造器 `LibraryService()` 默认创建并加载示例数据，`LibraryService(BookManager, UserManager)` 使用 `Objects.requireNonNull` 拒绝空依赖（消息“图书管理器不能为空”“用户管理器不能为空”）。
+- 业务方法：
+  - 登录/查询：`login`（`null`→`null`，`trim` 后空→`null`）、`findBookById`、`findUserById`、`getAvailableBooks`、`getBorrowedBooks`、`getBorrowedBooksByUser`、`getBookCount`、`getUserCount`。
+  - 借还：`borrowBook(bookId,user)` 拒绝 `null` 用户、管理员或 `!user.canBorrow()`，再委托 `bookManager.borrowBook`；`returnBook(bookId,user)` 只允许当前用户编号等于 `book.getBorrowerId()` 的借阅人本人归还，再委托 `bookManager.returnBook`。
+  - 维护：`addBook`、`deleteBook`、`addUser`、`updateUser` 委托；`deleteUser(userId, operator)` 拒绝空参数、拒绝删除当前操作人（`userId.equals(operator.getId())`），再委托数据层（仍有借阅者由数据层拒绝）。
+  - 检索与展示：`searchUsersByName`、`getUsersByType`、`formatBookInfo`、`formatUserInfo`、`displayAllBooks`、`displayAllUsers`、`displayBookStatistics`、`displayUserStatistics`、`displaySystemStatistics`（图书统计 + 空行 + 用户统计）。
+- **表现层重构**：`ui.Menu` 移除 `manager` 导入，字段/构造器只接受 `LibraryService` 与可选 `Scanner`；所有业务调用改经 `libraryService`。`app.LibrarySystem` 在构造器局部创建 `BookManager`、`UserManager`，再创建 `LibraryService` 与 `Menu`；字段只保留 `libraryService` 与 `menu`。
+- **模型未改**：`Book`、`User`、`Student`、`Teacher`、`Librarian` 等保持阶段 2 数组版状态，没有为持久化重新引入恢复方法。
+
+### 6.3 新增测试与验证
+
+- `src/test/java/service/LibraryServiceTest.java`：13 个测试，覆盖默认/注入构造、空依赖 NPE、登录 `trim`/空值/未知、借阅拒绝（空用户、管理员、未知书、已借出）、借阅上限、参考书角色限制与仅本人归还、重复归还、删除自己/有借阅者/不存在、图书与用户维护委托、搜索“小红”、类型筛选（学生 4、教师 2）、改名与空名拒绝、防御副本、格式化与展示/系统统计顺序。
+- `src/test/java/architecture/LayeringTest.java`：3 个反射测试。`Menu`/`LibrarySystem` 字段与构造参数不含 `manager.` 类型；`LibraryService` 字段类型恰为 `{BookManager, UserManager}` 且无数组字段；两个管理类保留任务书要求的数组、计数、容量字段及关键方法。
+- `src/test/java/ui/MenuTest.java`：setUp 先创建 managers，再注入 `new LibraryService(bookManager, userManager)`，runMenu 使用 `new Menu(libraryService, scanner)`；原 32 个菜单测试保持通过。
+- 编译期曾出现 `LayeringTest` 未声明 `NoSuchMethodException` 的错误，补全 `throws` 后通过。
+- `mvn -B clean verify` 最终结果：**Tests run: 134, Failures: 0, Errors: 0, Skipped: 0，BUILD SUCCESS**。分布：阶段 1 模型 56（BorrowRule 15、Librarian 11、LibraryItem 11、OverdueFine 10、User 9）；BookManagerTest 14；UserManagerTest 14；MenuTest 32；LibrarySystemTest 2；LibraryServiceTest 13；LayeringTest 3。阶段 2 新增共 78 个。
+- 构建产物 `target/library-0.2.0-stage2.jar` **39,585 字节**（约 39 KB），纯 JDK、无运行期依赖；日志 `_work/stage3-test3.log`、`_work/stage3-verify.log`。
+- 四组控制台演示最终使用 `-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -jar target\library-0.2.0-stage2.jar` 运行（Windows PowerShell 5.1 的 `ProcessStartInfo` 不支持 `ArgumentList`/`StandardInputEncoding`，且 Java 默认 GBK 输出会被 UTF-8 解码成乱码；已改用 `$psi.Arguments` + 标准输入流并显式 UTF-8 重跑）。`_work/stage3-demo-{browse,student,admin,invalid}-output.txt` / `-error.txt` 全部 exit 0、stderr 为空、中文正常：
+  - 浏览：显示 9 本示例图书后退出；
+  - 学生借还：`S001` 登录，借 `B001` 成功并显示应还日期 `2027-02-18`，归还成功，登出退出；
+  - 管理员维护：`L001` 登录，系统统计图书 9/可借 9/已借 0、用户 6；添加并删除图书 `B100`、添加并删除用户 `S010`，用户统计恢复 6，退出；
+  - 非法输入：`abc` 提示“请输入有效的数字: ”后重试；`S001` 借参考书 `B004` 被拒；主菜单 `9` 提示无效后退出。
+
+### 6.4 文档与交付状态
+
+- 重写 `README.md` 与 `docs/阶段2设计说明.md`，统一为轻量三层版（134 测试、78 新增、39 KB JAR、新日志与演示证据、职责与调用关系）。
+- `docs/项目开发计划.md` 升为 v1.3：更新架构决策、WBS（新增 2-10 轻量三层增强，2-7 测试改 78/134）、借还规则、验收标准、关键取舍、验证证据、阶段 3 回归基线为 134、进度表。
+- 重写 `docs/planning/task_plan.md`，更新 `docs/planning/findings.md` 与 `docs/planning/progress.md`。
+- Git：代码与测试提交 `752842a refactor(stage2): introduce lightweight service layer`；随后提交文档，推送 `main`，将 `stage2-storage` 标签更新到最终文档提交并强制推送，`git ls-remote` 核验。
+- 后续阶段（集合泛型、异常、并发、整合）仍须先读取对应实训指导书，不提前实现；本阶段 134 个测试作为回归基线。
