@@ -17,7 +17,7 @@ public class Librarian extends User {
 
     /**
      * 阶段1按指导书保留的本地管理目录，仅用于领域层演示与兼容测试。
-     * 阶段2起系统馆藏统一由 service + repository 管理，不再以该列表作为数据来源。
+     * 阶段2起系统馆藏统一由 manager.BookManager 的数组管理，不再以该列表作为系统数据来源。
      */
     private final List<Book> managedBooks = new ArrayList<>();
 

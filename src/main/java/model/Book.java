@@ -33,9 +33,9 @@ public class Book extends LibraryItem implements IBorrowable, IReturnable {
     private Date dueDate;
 
     /**
-     * 当前借阅者引用，仅用于归还时同步其借阅数量，不参与持久化。
+     * 当前借阅者引用，仅用于归还时同步其借阅数量。
      */
-    private transient User borrower;
+    private User borrower;
 
     /**
      * 有参构造：初始化图书基础信息，初始状态为在馆可借。
@@ -289,43 +289,9 @@ public class Book extends LibraryItem implements IBorrowable, IReturnable {
     }
 
     /**
-     * 供数据层恢复借阅信息时使用。
+     * 供数据层恢复借阅信息时使用；阶段 2 的数组管理暂不涉及外部持久化恢复。
      */
     public void setBorrowerId(String borrowerId) {
         this.borrowerId = borrowerId;
-    }
-
-    /**
-     * 供数据层恢复借阅状态时使用：直接还原借阅者、借出日期与应还日期。
-     *
-     * <p>与 {@link #borrow(User, Date)} 不同，本方法不重新计算应还日期、也不增加用户借阅数量；
-     * 用户借阅数量由 service 层在加载全部图书后统一重建。</p>
-     *
-     * @param borrowerId 借阅者 ID；为 null 或空白表示清空借阅状态并恢复为在馆可借
-     * @param borrowDate 借出日期；存在借阅者时不能为 null
-     * @param dueDate    应还日期；存在借阅者时不能为 null
-     * @param borrower   借阅者引用，可为 null（由 service 层随后绑定）
-     * @throws IllegalArgumentException 借阅者存在但日期缺失，或引用与借阅者 ID 不一致时抛出
-     */
-    public void restoreBorrowState(String borrowerId, Date borrowDate, Date dueDate, User borrower) {
-        if (borrowerId == null || borrowerId.isBlank()) {
-            this.borrowerId = null;
-            this.borrowDate = null;
-            this.dueDate = null;
-            this.borrower = null;
-            setAvailable(true);
-            return;
-        }
-        if (borrowDate == null || dueDate == null) {
-            throw new IllegalArgumentException("恢复借阅状态失败：借出日期与应还日期不能为空");
-        }
-        if (borrower != null && !borrowerId.equals(borrower.getId())) {
-            throw new IllegalArgumentException("恢复借阅状态失败：借阅者引用与借阅者ID不一致");
-        }
-        this.borrowerId = borrowerId;
-        this.borrowDate = new Date(borrowDate.getTime());
-        this.dueDate = new Date(dueDate.getTime());
-        this.borrower = borrower;
-        setAvailable(false);
     }
 }
