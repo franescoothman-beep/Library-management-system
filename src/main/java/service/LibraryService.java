@@ -1,0 +1,267 @@
+package service;
+
+import java.util.Objects;
+import manager.BookManager;
+import manager.UserManager;
+import model.Book;
+import model.Librarian;
+import model.User;
+
+/**
+ * 业务层：协调图书、用户两个数组管理类，完成登录、借阅、归还、维护与统计等用例。
+ *
+ * <p>轻量三层中的职责划分：表现层（{@code ui.Menu}/{@code app.LibrarySystem}）
+ * 只调用本类；本类负责跨实体的业务校验并委托数据层；
+ * 数据层（{@link BookManager}/{@link UserManager}）按指导书要求直接持有固定容量数组；
+ * {@code model} 中的实体承担借期、罚款、借阅上限等领域规则。</p>
+ *
+ * <p>本类不直接访问任何数组字段，只通过管理类的公有方法完成操作。</p>
+ */
+public class LibraryService {
+
+    private final BookManager bookManager;
+    private final UserManager userManager;
+
+    /**
+     * 使用默认的图书、用户数组管理类构造业务层，自动加载示例数据。
+     */
+    public LibraryService() {
+        this(new BookManager(), new UserManager());
+    }
+
+    /**
+     * 注入数据层管理类，便于测试与后续替换存储实现。
+     *
+     * @param bookManager 图书数组管理类
+     * @param userManager 用户数组管理类
+     */
+    public LibraryService(BookManager bookManager, UserManager userManager) {
+        this.bookManager = Objects.requireNonNull(bookManager, "图书管理器不能为空");
+        this.userManager = Objects.requireNonNull(userManager, "用户管理器不能为空");
+    }
+
+    // ------------------------------------------------------------------
+    // 登录与查询
+    // ------------------------------------------------------------------
+
+    /**
+     * 按用户编号登录（本阶段指导书只要求用户编号，不含密码校验）。
+     *
+     * @param userId 用户编号，可带首尾空白
+     * @return 找到的用户；编号为空或不存在返回 null
+     */
+    public User login(String userId) {
+        if (userId == null) {
+            return null;
+        }
+        String id = userId.trim();
+        if (id.isEmpty()) {
+            return null;
+        }
+        return userManager.findUserById(id);
+    }
+
+    /**
+     * 按编号查找图书。
+     */
+    public Book findBookById(String bookId) {
+        return bookManager.findBookById(bookId);
+    }
+
+    /**
+     * 按编号查找用户。
+     */
+    public User findUserById(String userId) {
+        return userManager.findUserById(userId);
+    }
+
+    /**
+     * 返回所有可借阅图书的数组副本。
+     */
+    public Book[] getAvailableBooks() {
+        return bookManager.getAvailableBooks();
+    }
+
+    /**
+     * 返回所有已借出图书的数组副本。
+     */
+    public Book[] getBorrowedBooks() {
+        return bookManager.getBorrowedBooks();
+    }
+
+    /**
+     * 返回指定用户借阅的图书，按应还日期升序。
+     */
+    public Book[] getBorrowedBooksByUser(String userId) {
+        return bookManager.getBooksBorrowedByUser(userId);
+    }
+
+    /**
+     * 当前图书总数。
+     */
+    public int getBookCount() {
+        return bookManager.getBookCount();
+    }
+
+    /**
+     * 当前用户总数。
+     */
+    public int getUserCount() {
+        return userManager.getUserCount();
+    }
+
+    // ------------------------------------------------------------------
+    // 借阅与归还
+    // ------------------------------------------------------------------
+
+    /**
+     * 借阅图书：业务层先校验借阅人资格，再委托数据层与领域模型完成借阅。
+     *
+     * @param bookId 图书编号
+     * @param user   借阅用户
+     * @return 借阅成功返回 true；用户为空、管理员、达到借阅上限、图书不存在或不可借返回 false
+     */
+    public boolean borrowBook(String bookId, User user) {
+        if (user == null || user instanceof Librarian || !user.canBorrow()) {
+            return false;
+        }
+        return bookManager.borrowBook(bookId, user);
+    }
+
+    /**
+     * 归还图书：只允许借阅人本人归还自己借出的图书。
+     *
+     * @param bookId 图书编号
+     * @param user   执行归还的用户
+     * @return 归还成功返回 true；用户为空、图书不存在、不是该用户借出的或当前无法归还返回 false
+     */
+    public boolean returnBook(String bookId, User user) {
+        if (user == null) {
+            return false;
+        }
+        Book book = bookManager.findBookById(bookId);
+        if (book == null || !user.getId().equals(book.getBorrowerId())) {
+            return false;
+        }
+        return bookManager.returnBook(bookId);
+    }
+
+    // ------------------------------------------------------------------
+    // 图书维护
+    // ------------------------------------------------------------------
+
+    /**
+     * 添加图书，容量上限、重复编号与空值校验由数据层负责。
+     */
+    public boolean addBook(Book book) {
+        return bookManager.addBook(book);
+    }
+
+    /**
+     * 删除图书；已借出的图书由数据层拒绝删除。
+     */
+    public boolean deleteBook(String bookId) {
+        return bookManager.deleteBook(bookId);
+    }
+
+    // ------------------------------------------------------------------
+    // 用户维护与检索
+    // ------------------------------------------------------------------
+
+    /**
+     * 添加用户，容量上限、重复编号与空值校验由数据层负责。
+     */
+    public boolean addUser(User user) {
+        return userManager.addUser(user);
+    }
+
+    /**
+     * 删除用户：业务层禁止管理员删除当前登录账户，数据层禁止删除仍有借阅的用户。
+     *
+     * @param userId   待删除用户编号
+     * @param operator 当前登录的操作人
+     * @return 删除成功返回 true；否则返回 false
+     */
+    public boolean deleteUser(String userId, User operator) {
+        if (userId == null || operator == null || userId.equals(operator.getId())) {
+            return false;
+        }
+        return userManager.deleteUser(userId);
+    }
+
+    /**
+     * 按编号更新用户姓名，校验由数据层完成。
+     */
+    public boolean updateUser(String userId, String name) {
+        return userManager.updateUser(userId, name);
+    }
+
+    /**
+     * 按姓名关键词模糊搜索用户。
+     */
+    public User[] searchUsersByName(String name) {
+        return userManager.searchUsersByName(name);
+    }
+
+    /**
+     * 按用户类型筛选用户。
+     */
+    public User[] getUsersByType(String userType) {
+        return userManager.getUsersByType(userType);
+    }
+
+    // ------------------------------------------------------------------
+    // 展示与统计
+    // ------------------------------------------------------------------
+
+    /**
+     * 格式化单本图书信息。
+     */
+    public String formatBookInfo(Book book) {
+        return bookManager.formatBookInfo(book);
+    }
+
+    /**
+     * 格式化单个用户信息。
+     */
+    public String formatUserInfo(User user) {
+        return userManager.formatUserInfo(user);
+    }
+
+    /**
+     * 控制台输出所有图书。
+     */
+    public void displayAllBooks() {
+        bookManager.displayAllBooks();
+    }
+
+    /**
+     * 控制台输出所有用户。
+     */
+    public void displayAllUsers() {
+        userManager.displayAllUsers();
+    }
+
+    /**
+     * 控制台输出图书统计。
+     */
+    public void displayBookStatistics() {
+        bookManager.displayStatistics();
+    }
+
+    /**
+     * 控制台输出用户统计。
+     */
+    public void displayUserStatistics() {
+        userManager.displayStatistics();
+    }
+
+    /**
+     * 控制台输出完整系统统计：图书统计、空行、用户统计。
+     */
+    public void displaySystemStatistics() {
+        bookManager.displayStatistics();
+        System.out.println();
+        userManager.displayStatistics();
+    }
+}

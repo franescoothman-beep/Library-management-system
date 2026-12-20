@@ -4,19 +4,19 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Objects;
 import java.util.Scanner;
-import manager.BookManager;
-import manager.UserManager;
 import model.Book;
 import model.BookCategory;
 import model.Librarian;
 import model.Student;
 import model.Teacher;
 import model.User;
+import service.LibraryService;
 
 /**
  * 控制台菜单类：实现未登录主菜单、学生/教师菜单、管理员菜单及其子菜单。
  *
- * <p>登录阶段按指导书只校验用户编号是否存在；密码认证留待后续阶段。
+ * <p>本类属于表现层，只依赖业务层 {@link LibraryService} 与领域模型，
+ * 不直接访问任何数组管理类。登录阶段按指导书只校验用户编号是否存在；密码认证留待后续阶段。
  * 所有输入通过 {@link Scanner} 按行读取，非数字与无效菜单选择均会提示重新输入，
  * 输入流结束时优雅退出，不会出现死循环或数组越界。</p>
  */
@@ -26,23 +26,21 @@ public class Menu {
     private static final int INPUT_EOF = Integer.MIN_VALUE;
 
     private final Scanner scanner;
-    private final BookManager bookManager;
-    private final UserManager userManager;
+    private final LibraryService libraryService;
     private User currentUser;
 
     /**
-     * 使用标准输入构造菜单。
+     * 使用业务层与标准输入构造菜单。
      */
-    public Menu(BookManager bookManager, UserManager userManager) {
-        this(bookManager, userManager, new Scanner(System.in));
+    public Menu(LibraryService libraryService) {
+        this(libraryService, new Scanner(System.in));
     }
 
     /**
      * 使用指定 Scanner 构造菜单，便于自动化测试。
      */
-    public Menu(BookManager bookManager, UserManager userManager, Scanner scanner) {
-        this.bookManager = Objects.requireNonNull(bookManager, "图书管理器不能为空");
-        this.userManager = Objects.requireNonNull(userManager, "用户管理器不能为空");
+    public Menu(LibraryService libraryService, Scanner scanner) {
+        this.libraryService = Objects.requireNonNull(libraryService, "业务层服务不能为空");
         this.scanner = Objects.requireNonNull(scanner, "输入扫描器不能为空");
         this.currentUser = null;
     }
@@ -140,7 +138,7 @@ public class Menu {
                 userLogin();
                 return true;
             case 2:
-                bookManager.displayAllBooks();
+                libraryService.displayAllBooks();
                 return true;
             case 0:
                 System.out.println("感谢使用图书馆管理系统，再见！");
@@ -220,7 +218,7 @@ public class Menu {
             System.out.println("登录失败：用户ID不能为空！");
             return;
         }
-        User user = userManager.findUserById(id);
+        User user = libraryService.login(id);
         if (user == null) {
             System.out.println("登录失败：未找到该用户！");
             return;
@@ -254,14 +252,14 @@ public class Menu {
                     + currentUser.getBorrowLimit() + "），无法继续借阅！");
             return;
         }
-        Book[] available = bookManager.getAvailableBooks();
+        Book[] available = libraryService.getAvailableBooks();
         if (available.length == 0) {
             System.out.println("当前没有可借阅的图书！");
             return;
         }
         System.out.println("\n=== 可借阅图书列表 ===");
         for (Book book : available) {
-            System.out.println(bookManager.formatBookInfo(book));
+            System.out.println(libraryService.formatBookInfo(book));
         }
         System.out.print("请输入要借阅的图书编号（0 取消）: ");
         String bookId = readTrimmedLine();
@@ -276,12 +274,12 @@ public class Menu {
             System.out.println("借阅失败：图书编号不能为空！");
             return;
         }
-        Book target = bookManager.findBookById(bookId);
+        Book target = libraryService.findBookById(bookId);
         if (target == null) {
             System.out.println("借阅失败：未找到该图书！");
             return;
         }
-        if (bookManager.borrowBook(bookId, currentUser)) {
+        if (libraryService.borrowBook(bookId, currentUser)) {
             System.out.println("借阅成功！《" + target.getTitle() + "》应还日期："
                     + formatDate(target.getDueDate()));
         } else {
@@ -296,14 +294,14 @@ public class Menu {
         if (currentUser == null) {
             return;
         }
-        Book[] mine = bookManager.getBooksBorrowedByUser(currentUser.getId());
+        Book[] mine = libraryService.getBorrowedBooksByUser(currentUser.getId());
         if (mine.length == 0) {
             System.out.println("您当前没有借阅任何图书！");
             return;
         }
         System.out.println("\n=== 我的借阅（按应还日期升序） ===");
         for (Book book : mine) {
-            System.out.println(bookManager.formatBookInfo(book) + " | 应还日期: " + formatDate(book.getDueDate()));
+            System.out.println(libraryService.formatBookInfo(book) + " | 应还日期: " + formatDate(book.getDueDate()));
         }
         System.out.print("请输入要归还的图书编号（0 取消）: ");
         String bookId = readTrimmedLine();
@@ -318,7 +316,7 @@ public class Menu {
             System.out.println("归还失败：图书编号不能为空！");
             return;
         }
-        Book target = bookManager.findBookById(bookId);
+        Book target = libraryService.findBookById(bookId);
         if (target == null) {
             System.out.println("归还失败：未找到该图书！");
             return;
@@ -327,7 +325,7 @@ public class Menu {
             System.out.println("归还失败：该书不是您借阅的图书！");
             return;
         }
-        if (bookManager.returnBook(bookId)) {
+        if (libraryService.returnBook(bookId, currentUser)) {
             System.out.println("归还成功！《" + target.getTitle() + "》已归还。");
         } else {
             System.out.println("归还失败：该书当前无法归还！");
@@ -341,14 +339,14 @@ public class Menu {
         if (currentUser == null) {
             return;
         }
-        Book[] mine = bookManager.getBooksBorrowedByUser(currentUser.getId());
+        Book[] mine = libraryService.getBorrowedBooksByUser(currentUser.getId());
         if (mine.length == 0) {
             System.out.println("您当前没有借阅任何图书！");
             return;
         }
         System.out.println("\n=== 我的借阅（共 " + mine.length + " 本，按应还日期升序） ===");
         for (Book book : mine) {
-            System.out.println(bookManager.formatBookInfo(book) + " | 应还日期: " + formatDate(book.getDueDate()));
+            System.out.println(libraryService.formatBookInfo(book) + " | 应还日期: " + formatDate(book.getDueDate()));
         }
     }
 
@@ -433,7 +431,7 @@ public class Menu {
         }
         try {
             Book book = new Book(id, title, author, isbn, category);
-            if (bookManager.addBook(book)) {
+            if (libraryService.addBook(book)) {
                 System.out.println("添加成功！《" + title + "》（" + id + "）已加入馆藏。");
             } else {
                 System.out.println("添加失败：图书数量已达上限或图书编号已存在！");
@@ -478,12 +476,12 @@ public class Menu {
             System.out.println("删除失败：图书编号不能为空！");
             return;
         }
-        Book book = bookManager.findBookById(id);
+        Book book = libraryService.findBookById(id);
         if (book == null) {
             System.out.println("删除失败：未找到该图书！");
             return;
         }
-        if (bookManager.deleteBook(id)) {
+        if (libraryService.deleteBook(id)) {
             System.out.println("删除成功！《" + book.getTitle() + "》已从馆藏移除。");
         } else {
             System.out.println("删除失败：该图书当前已借出或不可删除，请先归还！");
@@ -515,10 +513,10 @@ public class Menu {
                     deleteUserMenu();
                     break;
                 case 3:
-                    userManager.displayAllUsers();
+                    libraryService.displayAllUsers();
                     break;
                 case 4:
-                    userManager.displayStatistics();
+                    libraryService.displayUserStatistics();
                     break;
                 case 0:
                     return;
@@ -600,7 +598,7 @@ public class Menu {
                     user = new Librarian(id, name, extraId);
                     break;
             }
-            if (userManager.addUser(user)) {
+            if (libraryService.addUser(user)) {
                 System.out.println("添加成功！用户 " + name + "（" + id + "，"
                         + getUserTypeString(user.getUserType()) + "）已加入系统。");
             } else {
@@ -628,7 +626,7 @@ public class Menu {
             System.out.println("删除失败：用户编号不能为空！");
             return;
         }
-        User user = userManager.findUserById(id);
+        User user = libraryService.findUserById(id);
         if (user == null) {
             System.out.println("删除失败：未找到该用户！");
             return;
@@ -637,7 +635,7 @@ public class Menu {
             System.out.println("删除失败：不能删除当前登录的管理员账户！");
             return;
         }
-        if (userManager.deleteUser(id)) {
+        if (libraryService.deleteUser(id, currentUser)) {
             System.out.println("删除成功！用户 " + user.getName() + "（" + id + "）已从系统移除。");
         } else {
             System.out.println("删除失败：该用户仍有未归还的图书，无法删除！");
@@ -649,9 +647,7 @@ public class Menu {
      */
     private void showStatisticsMenu() {
         System.out.println("\n=== 系统统计 ===");
-        bookManager.displayStatistics();
-        System.out.println();
-        userManager.displayStatistics();
+        libraryService.displaySystemStatistics();
     }
 
     /**

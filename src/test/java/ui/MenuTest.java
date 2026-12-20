@@ -25,22 +25,25 @@ import model.User;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import service.LibraryService;
 
 /**
  * 通过脚本化输入驱动 Menu 的完整控制台流程测试。
  *
- * <p>每个测试构造独立的 BookManager/UserManager，并捕获 System.out 验证提示文本，
- * 同时检查菜单操作是否真正改变管理器与领域对象的状态。</p>
+ * <p>每个测试构造独立的 BookManager/UserManager，经 {@link LibraryService} 注入 Menu；
+ * 捕获 System.out 验证提示文本，同时检查菜单操作是否真正改变数据层与领域对象的状态。</p>
  */
 class MenuTest {
 
     private BookManager bookManager;
     private UserManager userManager;
+    private LibraryService libraryService;
 
     @BeforeEach
     void setUp() {
         bookManager = quietly(BookManager::new);
         userManager = quietly(UserManager::new);
+        libraryService = new LibraryService(bookManager, userManager);
     }
 
     private static <T> T quietly(Supplier<T> supplier) {
@@ -64,7 +67,7 @@ class MenuTest {
              Scanner scanner = new Scanner(new ByteArrayInputStream(input.getBytes(StandardCharsets.UTF_8)),
                      StandardCharsets.UTF_8)) {
             System.setOut(capture);
-            new Menu(bookManager, userManager, scanner).showMainMenu();
+            new Menu(libraryService, scanner).showMainMenu();
             capture.flush();
         } finally {
             System.setOut(original);
