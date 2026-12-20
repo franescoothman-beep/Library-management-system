@@ -51,7 +51,7 @@
 - [x] 2-12 四组脚本化控制台运行验证（浏览、学生借还、管理员维护、非法输入）均 exit 0、stderr 为空；修正脚本编码后中文输出正常
 - [x] 2-13 更新 README、阶段 2 设计说明、项目开发计划、planning 三文件，删除旧 `data/` 产物
 - [x] 2-14 审查改动并本地分步提交 `752842a`（代码与测试）、`34e7fca`（文档）；本地 `stage2-storage` 附注标签指向最终文档提交
-- [ ] 2-15 推送 `main` 与更新后的 `stage2-storage` 标签到 `origin`，并用 `git ls-remote` 核验远端（当前代理连接 GitHub 超时，待网络恢复后重试）
+- [x] 2-15 重启已退出的代理进程后，推送 `main` 与更新后的 `stage2-storage` 标签到 `origin`，并用 `git ls-remote` 核验远端
 
 ## 关键决策
 

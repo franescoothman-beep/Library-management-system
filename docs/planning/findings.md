@@ -195,5 +195,5 @@
 - 重写 `README.md` 与 `docs/阶段2设计说明.md`，统一为轻量三层版（134 测试、78 新增、39 KB JAR、新日志与演示证据、职责与调用关系）。
 - `docs/项目开发计划.md` 升为 v1.3：更新架构决策、WBS（新增 2-10 轻量三层增强，2-7 测试改 78/134）、借还规则、验收标准、关键取舍、验证证据、阶段 3 回归基线为 134、进度表。
 - 重写 `docs/planning/task_plan.md`，更新 `docs/planning/findings.md` 与 `docs/planning/progress.md`。
-- Git：代码与测试提交 `752842a refactor(stage2): introduce lightweight service layer`；随后文档提交 `34e7fca docs: document stage 2 lightweight three-tier architecture`；本地 `stage2-storage` 附注标签已更新到最终文档提交。推送 `main` 与强制更新远端标签时，配置的本地代理（`127.0.0.1:7897`）连接 GitHub 超时，多次重试未恢复；本地交付完整，远端同步列为待办，网络恢复后需重试并用 `git ls-remote` 核验。
+- Git：代码与测试提交 `752842a refactor(stage2): introduce lightweight service layer`；随后文档提交 `34e7fca docs: document stage 2 lightweight three-tier architecture`；本地 `stage2-storage` 附注标签更新到最终文档提交。推送时发现配置的本地代理（`127.0.0.1:7897`）已无监听进程，导致 GitHub 连接超时；重新启动 Clash Verge 恢复代理后，`git push origin main` 与 `git push --force origin refs/tags/stage2-storage` 均成功，`git ls-remote` 核验远端 `main` 与标签指向同一最终提交。
 - 后续阶段（集合泛型、异常、并发、整合）仍须先读取对应实训指导书，不提前实现；本阶段 134 个测试作为回归基线。

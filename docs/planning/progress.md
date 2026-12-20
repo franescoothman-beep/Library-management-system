@@ -60,7 +60,7 @@
   3. 管理员维护：`L001` 登录 → 系统统计（图书 9/可借 9/已借 0、用户 6）→ 添加/删除 `B100` → 添加/删除 `S010` → 用户统计 6 → 退出；
   4. 非法输入：`abc` 提示后重试 → `S001` 借参考书 `B004` 被拒 → 主菜单 `9` 提示无效后退出。
 - **文档**：重写 `README.md`、`docs/阶段2设计说明.md`（三层架构、职责、API、134 测试、78 新增、39 KB JAR、新日志与演示证据）；`docs/项目开发计划.md` 升为 v1.3（WBS 新增轻量三层增强，验收与回归基线更新）；重写 `docs/planning/task_plan.md`，更新 `findings.md` 第 6 节与本文件。
-- **Git 交付**：代码与测试提交 `752842a refactor(stage2): introduce lightweight service layer`；文档随后单独提交 `34e7fca docs: document stage 2 lightweight three-tier architecture`；本地 `stage2-storage` 附注标签已更新到最终文档提交。远端推送失败：`git push origin main` 经配置代理 `http://127.0.0.1:7897` 连接 GitHub，300 秒后报 `Connection timed out`；随后对 GitHub 的多次连通性重试均超时。本地工作树干净、提交与标签完整，`main` 领先 `origin/main` 2 个提交；待网络恢复后推送 `main` 并强制推送更新后的标签，再用 `git ls-remote` 核验。
+- **Git 交付**：代码与测试提交 `752842a refactor(stage2): introduce lightweight service layer`；文档随后单独提交 `34e7fca docs: document stage 2 lightweight three-tier architecture`。首次推送时配置代理 `http://127.0.0.1:7897` 连接 GitHub 超时；检查发现 `verge-mihomo` 进程已退出、端口无监听。重新启动 Clash Verge 恢复代理后，`git push origin main` 成功，`stage2-storage` 附注标签强制更新到最终文档提交并推送成功，`git ls-remote origin main refs/tags/stage2-storage` 核验远端与本地一致，工作树干净。
 
 ## 下一步（待用户提供阶段指导书后开始）
 
