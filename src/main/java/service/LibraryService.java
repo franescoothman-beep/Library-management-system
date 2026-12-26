@@ -2,6 +2,11 @@ package service;
 
 import java.util.List;
 import java.util.Objects;
+import exception.BookNotAvailableException;
+import exception.BookNotFoundException;
+import exception.BorrowLimitExceededException;
+import exception.LibraryException;
+import exception.UserNotFoundException;
 import manager.BookManager;
 import manager.UserManager;
 import model.Book;
@@ -13,7 +18,7 @@ import model.User;
  *
  * <p>轻量三层中的职责划分：表现层（{@code ui.Menu}/{@code app.LibrarySystem}）
  * 只调用本类；本类负责跨实体的业务校验并委托数据层；
- * 数据层（{@link BookManager}/{@link UserManager}）按阶段3要求以 {@code List}/{@code Map} 管理数据；
+ * 数据层（{@link BookManager}/{@link UserManager}）以 {@code List}/{@code Map} 管理数据，并用受检异常报告业务失败；
  * {@code model} 中的实体承担借期、罚款、借阅上限等领域规则。</p>
  *
  * <p>本类不直接访问任何集合字段，只通过管理类的公有方法完成操作。</p>
@@ -49,7 +54,7 @@ public class LibraryService {
      * 按用户编号登录（本阶段指导书只要求用户编号，不含密码校验）。
      *
      * @param userId 用户编号，可带首尾空白
-     * @return 找到的用户；编号为空或不存在返回 null
+     * @return 找到的用户；编号为空或不存在返回 null（由本方法转换为登录失败结果）
      */
     public User login(String userId) {
         if (userId == null) {
@@ -59,20 +64,28 @@ public class LibraryService {
         if (id.isEmpty()) {
             return null;
         }
-        return userManager.findUserById(id);
+        try {
+            return userManager.findUserById(id);
+        } catch (UserNotFoundException e) {
+            return null;
+        }
     }
 
     /**
      * 按编号查找图书。
+     *
+     * @throws BookNotFoundException 图书不存在时抛出
      */
-    public Book findBookById(String bookId) {
+    public Book findBookById(String bookId) throws BookNotFoundException {
         return bookManager.findBookById(bookId);
     }
 
     /**
      * 按编号查找用户。
+     *
+     * @throws UserNotFoundException 用户不存在时抛出
      */
-    public User findUserById(String userId) {
+    public User findUserById(String userId) throws UserNotFoundException {
         return userManager.findUserById(userId);
     }
 
@@ -120,10 +133,14 @@ public class LibraryService {
      *
      * @param bookId 图书编号
      * @param user   借阅用户
-     * @return 借阅成功返回 true；用户为空、管理员、达到借阅上限、图书不存在或不可借返回 false
+     * @return 借阅成功返回 true；用户为空或为管理员时返回 false
+     * @throws BookNotFoundException         图书不存在时抛出
+     * @throws BookNotAvailableException    图书已借出、用户不满足借阅条件时抛出
+     * @throws BorrowLimitExceededException 用户达到借阅上限时抛出
      */
-    public boolean borrowBook(String bookId, User user) {
-        if (user == null || user instanceof Librarian || !user.canBorrow()) {
+    public boolean borrowBook(String bookId, User user)
+            throws BookNotFoundException, BookNotAvailableException, BorrowLimitExceededException {
+        if (user == null || user instanceof Librarian) {
             return false;
         }
         return bookManager.borrowBook(bookId, user);
@@ -134,14 +151,15 @@ public class LibraryService {
      *
      * @param bookId 图书编号
      * @param user   执行归还的用户
-     * @return 归还成功返回 true；用户为空、图书不存在、不是该用户借出的或当前无法归还返回 false
+     * @return 归还成功返回 true；用户为空、不是该用户借出的或当前无法归还返回 false
+     * @throws BookNotFoundException 图书不存在时抛出
      */
-    public boolean returnBook(String bookId, User user) {
+    public boolean returnBook(String bookId, User user) throws BookNotFoundException {
         if (user == null) {
             return false;
         }
         Book book = bookManager.findBookById(bookId);
-        if (book == null || !user.getId().equals(book.getBorrowerId())) {
+        if (!user.getId().equals(book.getBorrowerId())) {
             return false;
         }
         return bookManager.returnBook(bookId);
@@ -153,15 +171,19 @@ public class LibraryService {
 
     /**
      * 添加图书，重复编号与空值校验由数据层负责；集合不设固定容量。
+     *
+     * @throws LibraryException 图书为空或编号重复时抛出
      */
-    public boolean addBook(Book book) {
+    public boolean addBook(Book book) throws LibraryException {
         return bookManager.addBook(book);
     }
 
     /**
      * 删除图书；已借出的图书由数据层拒绝删除。
+     *
+     * @throws BookNotFoundException 图书不存在时抛出
      */
-    public boolean deleteBook(String bookId) {
+    public boolean deleteBook(String bookId) throws BookNotFoundException {
         return bookManager.deleteBook(bookId);
     }
 
@@ -171,8 +193,10 @@ public class LibraryService {
 
     /**
      * 添加用户，重复编号与空值校验由数据层负责；集合不设固定容量。
+     *
+     * @throws LibraryException 用户为空或编号重复时抛出
      */
-    public boolean addUser(User user) {
+    public boolean addUser(User user) throws LibraryException {
         return userManager.addUser(user);
     }
 
@@ -181,9 +205,10 @@ public class LibraryService {
      *
      * @param userId   待删除用户编号
      * @param operator 当前登录的操作人
-     * @return 删除成功返回 true；否则返回 false
+     * @return 删除成功返回 true；待删除编号为空、操作人为空、删除自己或用户仍有借阅时返回 false
+     * @throws UserNotFoundException 用户不存在时抛出
      */
-    public boolean deleteUser(String userId, User operator) {
+    public boolean deleteUser(String userId, User operator) throws UserNotFoundException {
         if (userId == null || operator == null || userId.equals(operator.getId())) {
             return false;
         }
@@ -192,8 +217,10 @@ public class LibraryService {
 
     /**
      * 按编号更新用户姓名，校验由数据层完成。
+     *
+     * @throws UserNotFoundException 用户不存在时抛出
      */
-    public boolean updateUser(String userId, String name) {
+    public boolean updateUser(String userId, String name) throws UserNotFoundException {
         return userManager.updateUser(userId, name);
     }
 

@@ -13,6 +13,11 @@ import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.function.Supplier;
+import exception.BookNotAvailableException;
+import exception.BookNotFoundException;
+import exception.BorrowLimitExceededException;
+import exception.LibraryException;
+import exception.UserNotFoundException;
 import manager.BookManager;
 import manager.UserManager;
 import model.Book;
@@ -33,7 +38,7 @@ class LibraryServiceTest {
     private LibraryService service;
 
     @BeforeEach
-    void setUp() {
+    void setUp() throws Exception {
         bookManager = quietly(BookManager::new);
         userManager = quietly(UserManager::new);
         service = new LibraryService(bookManager, userManager);
@@ -64,7 +69,7 @@ class LibraryServiceTest {
 
     @Test
     @DisplayName("默认构造加载 9 本图书与 6 个用户")
-    void defaultConstructorLoadsSampleData() {
+    void defaultConstructorLoadsSampleData() throws Exception {
         LibraryService defaultService = quietly(LibraryService::new);
 
         assertEquals(9, defaultService.getBookCount());
@@ -77,7 +82,7 @@ class LibraryServiceTest {
 
     @Test
     @DisplayName("构造时拒绝空的数据层依赖")
-    void constructorRejectsNullDependencies() {
+    void constructorRejectsNullDependencies() throws Exception {
         NullPointerException bookError = assertThrows(NullPointerException.class,
                 () -> new LibraryService(null, userManager));
         assertEquals("图书管理器不能为空", bookError.getMessage());
@@ -89,7 +94,7 @@ class LibraryServiceTest {
 
     @Test
     @DisplayName("登录按编号查找，忽略首尾空白并拒绝空值、空白与未知编号")
-    void loginTrimsIdAndRejectsInvalidInput() {
+    void loginTrimsIdAndRejectsInvalidInput() throws Exception {
         User user = service.login("  S001  ");
 
         assertNotNull(user);
@@ -102,26 +107,26 @@ class LibraryServiceTest {
 
     @Test
     @DisplayName("借阅拒绝空借阅人、管理员、未知图书和已借出图书")
-    void borrowRejectsIneligibleRequests() {
+    void borrowRejectsIneligibleRequests() throws Exception {
         User librarian = service.findUserById("L001");
         User student = service.findUserById("S001");
         User otherStudent = service.findUserById("S002");
 
         assertFalse(service.borrowBook("B001", null));
         assertFalse(service.borrowBook("B001", librarian));
-        assertFalse(service.borrowBook("B999", student));
-        assertFalse(service.borrowBook(null, student));
+        assertThrows(BookNotFoundException.class, () -> service.borrowBook("B999", student));
+        assertThrows(BookNotFoundException.class, () -> service.borrowBook(null, student));
         assertTrue(service.borrowBook("B001", student));
         assertEquals("S001", service.findBookById("B001").getBorrowerId());
         assertNotNull(service.findBookById("B001").getDueDate());
         assertEquals(1, student.getBorrowedCount());
-        assertFalse(service.borrowBook("B001", otherStudent));
+        assertThrows(BookNotAvailableException.class, () -> service.borrowBook("B001", otherStudent));
         assertEquals(0, otherStudent.getBorrowedCount());
     }
 
     @Test
-    @DisplayName("学生达到 5 本上限后业务层拒绝继续借阅")
-    void borrowEnforcesBorrowLimit() {
+    @DisplayName("学生达到 5 本上限后业务层抛出 BorrowLimitExceededException，状态保持不变")
+    void borrowEnforcesBorrowLimit() throws Exception {
         User student = service.findUserById("S001");
         String[] firstFive = {"B001", "B002", "B003", "B006", "B007"};
         for (String bookId : firstFive) {
@@ -130,7 +135,10 @@ class LibraryServiceTest {
 
         assertEquals(5, student.getBorrowedCount());
         assertFalse(student.canBorrow());
-        assertFalse(service.borrowBook("B008", student));
+        BorrowLimitExceededException limit = assertThrows(BorrowLimitExceededException.class,
+                () -> service.borrowBook("B008", student));
+        assertTrue(limit.getMessage().contains("S001"));
+        assertTrue(limit.getMessage().contains("5"));
         assertEquals(5, student.getBorrowedCount());
         assertTrue(service.findBookById("B008").isAvailable());
         assertTrue(service.borrowBook("B008", service.findUserById("S002")));
@@ -138,11 +146,13 @@ class LibraryServiceTest {
 
     @Test
     @DisplayName("学生不能借参考书，教师可以；归还后恢复可借")
-    void borrowReferenceRulesByRole() {
+    void borrowReferenceRulesByRole() throws Exception {
         User student = service.findUserById("S001");
         User teacher = service.findUserById("T001");
 
-        assertFalse(service.borrowBook("B004", student));
+        BookNotAvailableException referenceForbidden = assertThrows(BookNotAvailableException.class,
+                () -> service.borrowBook("B004", student));
+        assertTrue(referenceForbidden.getMessage().contains("B004"));
         assertEquals(0, student.getBorrowedCount());
         assertTrue(service.borrowBook("B004", teacher));
         assertEquals("T001", service.findBookById("B004").getBorrowerId());
@@ -155,14 +165,14 @@ class LibraryServiceTest {
 
     @Test
     @DisplayName("归还只能由借阅人本人完成，且不能重复归还或归还未知图书")
-    void returnRequiresBorrowerAndRestoresState() {
+    void returnRequiresBorrowerAndRestoresState() throws Exception {
         User student = service.findUserById("S001");
         User otherStudent = service.findUserById("S002");
         assertTrue(service.borrowBook("B001", student));
 
         assertFalse(service.returnBook("B001", null));
         assertFalse(service.returnBook("B001", otherStudent));
-        assertFalse(service.returnBook("B999", student));
+        assertThrows(BookNotFoundException.class, () -> service.returnBook("B999", student));
         assertTrue(service.returnBook("B001", student));
         assertFalse(service.returnBook("B001", student));
         assertTrue(service.findBookById("B001").isAvailable());
@@ -172,14 +182,14 @@ class LibraryServiceTest {
 
     @Test
     @DisplayName("删除用户时禁止删除当前操作人、有借阅的用户与不存在的用户")
-    void deleteUserProtectsCurrentOperatorAndBorrowers() {
+    void deleteUserProtectsCurrentOperatorAndBorrowers() throws Exception {
         User librarian = service.findUserById("L001");
 
         assertFalse(service.deleteUser("L001", librarian));
         assertNotNull(service.findUserById("L001"));
         assertTrue(service.deleteUser("S003", librarian));
-        assertNull(service.findUserById("S003"));
-        assertFalse(service.deleteUser("S003", librarian));
+        assertThrows(UserNotFoundException.class, () -> service.findUserById("S003"));
+        assertThrows(UserNotFoundException.class, () -> service.deleteUser("S003", librarian));
 
         User student = service.findUserById("S001");
         assertTrue(service.borrowBook("B001", student));
@@ -187,7 +197,7 @@ class LibraryServiceTest {
         assertNotNull(service.findUserById("S001"));
         assertTrue(service.returnBook("B001", student));
         assertTrue(service.deleteUser("S001", librarian));
-        assertNull(service.findUserById("S001"));
+        assertThrows(UserNotFoundException.class, () -> service.findUserById("S001"));
 
         assertFalse(service.deleteUser(null, librarian));
         assertFalse(service.deleteUser("S002", null));
@@ -195,14 +205,15 @@ class LibraryServiceTest {
 
     @Test
     @DisplayName("图书新增、删除委托数据层，并拒绝重复、空值与已借出图书")
-    void bookMaintenanceDelegatesToBookManager() {
+    void bookMaintenanceDelegatesToBookManager() throws Exception {
         Book book = new Book("B100", "软件测试", "测试作者", "ISBN-B100", BookCategory.TEXTBOOK);
 
         assertTrue(service.addBook(book));
         assertEquals(10, service.getBookCount());
         assertNotNull(service.findBookById("B100"));
-        assertFalse(service.addBook(new Book("B100", "重复编号", "作者", "ISBN-DUP", BookCategory.FICTION)));
-        assertFalse(service.addBook(null));
+        assertThrows(LibraryException.class,
+                () -> service.addBook(new Book("B100", "重复编号", "作者", "ISBN-DUP", BookCategory.FICTION)));
+        assertThrows(LibraryException.class, () -> service.addBook(null));
         assertEquals(10, service.getBookCount());
 
         User student = service.findUserById("S002");
@@ -211,20 +222,21 @@ class LibraryServiceTest {
         assertNotNull(service.findBookById("B100"));
         assertTrue(service.returnBook("B100", student));
         assertTrue(service.deleteBook("B100"));
-        assertNull(service.findBookById("B100"));
-        assertFalse(service.deleteBook("B100"));
-        assertFalse(service.deleteBook(null));
+        assertThrows(BookNotFoundException.class, () -> service.findBookById("B100"));
+        assertThrows(BookNotFoundException.class, () -> service.deleteBook("B100"));
+        assertThrows(BookNotFoundException.class, () -> service.deleteBook(null));
         assertEquals(9, service.getBookCount());
     }
 
     @Test
     @DisplayName("用户新增、搜索、类型筛选、改名与删除委托数据层")
-    void userMaintenanceDelegatesToUserManager() {
+    void userMaintenanceDelegatesToUserManager() throws Exception {
         Student student = new Student("S010", "张三", "STU010");
 
         assertTrue(service.addUser(student));
-        assertFalse(service.addUser(new Student("S010", "重复编号", "STU011")));
-        assertFalse(service.addUser(null));
+        assertThrows(LibraryException.class,
+                () -> service.addUser(new Student("S010", "重复编号", "STU011")));
+        assertThrows(LibraryException.class, () -> service.addUser(null));
         assertEquals(7, service.getUserCount());
 
         List<User> found = service.searchUsersByName("小红");
@@ -235,19 +247,21 @@ class LibraryServiceTest {
 
         assertTrue(service.updateUser("S010", "  李四  "));
         assertEquals("李四", service.findUserById("S010").getName());
-        assertFalse(service.updateUser("S999", "未知用户"));
+        UserNotFoundException missing = assertThrows(UserNotFoundException.class,
+                () -> service.updateUser("S999", "未知用户"));
+        assertTrue(missing.getMessage().contains("S999"));
         assertFalse(service.updateUser("S010", "   "));
         assertEquals("李四", service.findUserById("S010").getName());
 
         User librarian = service.findUserById("L001");
         assertTrue(service.deleteUser("S010", librarian));
-        assertNull(service.findUserById("S010"));
+        assertThrows(UserNotFoundException.class, () -> service.findUserById("S010"));
         assertEquals(6, service.getUserCount());
     }
 
     @Test
     @DisplayName("查询方法返回 List 新列表，修改快照不影响内部，借阅状态实时反映在可借、已借与个人借阅列表")
-    void queriesReturnDefensiveCopies() {
+    void queriesReturnDefensiveCopies() throws Exception {
         assertEquals(9, service.getAvailableBooks().size());
         assertEquals(0, service.getBorrowedBooks().size());
         assertEquals(0, service.getBorrowedBooksByUser("S001").size());
@@ -274,7 +288,7 @@ class LibraryServiceTest {
 
     @Test
     @DisplayName("格式化方法委托数据层，空记录返回占位文本")
-    void formattingDelegatesToManagers() {
+    void formattingDelegatesToManagers() throws Exception {
         String bookInfo = service.formatBookInfo(service.findBookById("B001"));
         String userInfo = service.formatUserInfo(service.findUserById("S001"));
 
@@ -288,7 +302,7 @@ class LibraryServiceTest {
 
     @Test
     @DisplayName("列表、分类统计与系统统计输出委托对应数据层")
-    void displayMethodsDelegateToManagers() {
+    void displayMethodsDelegateToManagers() throws Exception {
         String allBooks = capture(() -> service.displayAllBooks());
         assertTrue(allBooks.contains("所有图书列表"));
         assertTrue(allBooks.contains("Java编程思想"));
@@ -320,7 +334,7 @@ class LibraryServiceTest {
 
     @Test
     @DisplayName("可选 TreeSet 演示经业务层委托给用户管理器")
-    void treeSetDemoDelegatesToUserManager() {
+    void treeSetDemoDelegatesToUserManager() throws Exception {
         String output = capture(() -> service.demonstrateUserTreeSet());
         assertTrue(output.contains("=== TreeSet 按姓名排序演示 ==="));
         assertTrue(output.contains("TreeSet 去重后用户数量: 6"));

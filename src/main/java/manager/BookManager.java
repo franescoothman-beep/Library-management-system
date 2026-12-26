@@ -7,14 +7,19 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import exception.BookNotAvailableException;
+import exception.BookNotFoundException;
+import exception.BorrowLimitExceededException;
+import exception.LibraryException;
 import model.Book;
 import model.BookCategory;
+import model.Librarian;
 import model.User;
 import util.GenericContainer;
 
 /**
- * 图书管理类（阶段3集合版）：使用 {@link ArrayList} 保存图书、{@link HashMap} 按编号索引，
- * 并提供增删查、借还、Stream 检索排序与统计功能。
+ * 图书管理类（阶段4异常版）：使用 {@link ArrayList} 保存图书、{@link HashMap} 按编号索引，
+ * 并提供增删查、借还、Stream 检索排序与统计功能；关键业务失败通过受检异常表达。
  *
  * <p>主数据源是 {@code bookList}，索引 {@code bookIdIndex} 只保存同一批对象的引用；
  * 每次增删都同步更新列表、索引与可选泛型容器，保证三者一致。
@@ -44,30 +49,46 @@ public class BookManager {
     /**
      * 初始化：批量添加指导书给出的 9 本示例图书。
      *
-     * <p>重复调用不会产生重复记录（由 {@link #addBook(Book)} 的编号唯一性校验保证）。</p>
+     * <p>重复调用不会产生重复记录：已存在的编号直接跳过，被删除的示例书会补回。</p>
      */
     public void initSampleBooks() {
         System.out.println("------批量添加一些示例图书------");
-        addBook(new Book("B001", "Java编程思想", "Bruce Eckel", "978-7-111-21382-6", BookCategory.TEXTBOOK));
-        addBook(new Book("B002", "算法导论", "Erich Gamma", "978-7-111-07575-2", BookCategory.TEXTBOOK));
-        addBook(new Book("B003", "代码大全", "Steve McConnell", "978-7-111-18777-6", BookCategory.TEXTBOOK));
-        addBook(new Book("B004", "JavaEE", "Steve McConnell", "978-7-111-15847-2", BookCategory.REFERENCE_BOOK));
-        addBook(new Book("B005", "设计模式", "Erich Gamma", "978-7-111-12575-8", BookCategory.REFERENCE_BOOK));
-        addBook(new Book("B006", "三体", "刘慈欣", "978-7-5366-9293-0", BookCategory.FICTION));
-        addBook(new Book("B007", "兄弟", "余华", "978-7-5063-8649-8", BookCategory.FICTION));
-        addBook(new Book("B008", "计算机科学", "计算机科学杂志社", "1002-137X", BookCategory.PERIODICAL));
-        addBook(new Book("B009", "昭通学院学报", "昭通学院出版社", "1005-1805", BookCategory.PERIODICAL));
+        Book[] samples = {
+            new Book("B001", "Java编程思想", "Bruce Eckel", "978-7-111-21382-6", BookCategory.TEXTBOOK),
+            new Book("B002", "算法导论", "Erich Gamma", "978-7-111-07575-2", BookCategory.TEXTBOOK),
+            new Book("B003", "代码大全", "Steve McConnell", "978-7-111-18777-6", BookCategory.TEXTBOOK),
+            new Book("B004", "JavaEE", "Steve McConnell", "978-7-111-15847-2", BookCategory.REFERENCE_BOOK),
+            new Book("B005", "设计模式", "Erich Gamma", "978-7-111-12575-8", BookCategory.REFERENCE_BOOK),
+            new Book("B006", "三体", "刘慈欣", "978-7-5366-9293-0", BookCategory.FICTION),
+            new Book("B007", "兄弟", "余华", "978-7-5063-8649-8", BookCategory.FICTION),
+            new Book("B008", "计算机科学", "计算机科学杂志社", "1002-137X", BookCategory.PERIODICAL),
+            new Book("B009", "昭通学院学报", "昭通学院出版社", "1005-1805", BookCategory.PERIODICAL)
+        };
+        for (Book book : samples) {
+            if (bookIdIndex.containsKey(book.getId())) {
+                continue;
+            }
+            try {
+                addBook(book);
+            } catch (LibraryException e) {
+                throw new IllegalStateException("初始化示例图书失败：" + e.getMessage(), e);
+            }
+        }
     }
 
     /**
      * 添加一本图书，并同步列表、编号索引与泛型容器。
      *
      * @param book 待添加图书
-     * @return 添加成功返回 true；图书为 null 或图书编号重复返回 false
+     * @return 添加成功返回 true
+     * @throws LibraryException 图书为 null 或图书编号重复时抛出
      */
-    public boolean addBook(Book book) {
-        if (book == null || findBookById(book.getId()) != null) {
-            return false;
+    public boolean addBook(Book book) throws LibraryException {
+        if (book == null) {
+            throw new LibraryException("图书不能为空");
+        }
+        if (bookIdIndex.containsKey(book.getId())) {
+            throw new LibraryException("图书编号已存在：" + book.getId());
         }
         bookList.add(book);
         bookIdIndex.put(book.getId(), book);
@@ -80,11 +101,12 @@ public class BookManager {
      * 已借出（或不可借）的图书不允许删除，需先归还。
      *
      * @param bookId 图书编号
-     * @return 删除成功返回 true；未找到、编号为空或图书当前不可删除返回 false
+     * @return 删除成功返回 true；图书当前已借出不可删除时返回 false
+     * @throws BookNotFoundException 图书不存在或编号为空时抛出
      */
-    public boolean deleteBook(String bookId) {
+    public boolean deleteBook(String bookId) throws BookNotFoundException {
         Book book = findBookById(bookId);
-        if (book == null || !book.isAvailable()) {
+        if (!book.isAvailable()) {
             return false;
         }
         bookList.remove(book);
@@ -97,13 +119,15 @@ public class BookManager {
      * 根据图书编号通过 HashMap 快速查找图书。
      *
      * @param bookId 图书编号
-     * @return 找到返回图书对象；未找到或编号为空返回 null
+     * @return 找到的图书对象
+     * @throws BookNotFoundException 未找到或编号为空时抛出
      */
-    public Book findBookById(String bookId) {
-        if (bookId == null) {
-            return null;
+    public Book findBookById(String bookId) throws BookNotFoundException {
+        Book book = bookId == null ? null : bookIdIndex.get(bookId);
+        if (book == null) {
+            throw new BookNotFoundException(bookId);
         }
-        return bookIdIndex.get(bookId);
+        return book;
     }
 
     /**
@@ -205,28 +229,41 @@ public class BookManager {
      *
      * @param bookId 图书编号
      * @param user   借阅用户
-     * @return 借阅成功返回 true；图书或用户为空、图书不存在、已借出、用户达到上限、
-     *         学生借参考书或管理员借阅等情况返回 false
+     * @return 借阅成功返回 true；用户为 null 时返回 false
+     * @throws BookNotFoundException         图书不存在时抛出
+     * @throws BookNotAvailableException    图书已借出、用户不满足借阅条件或管理员借阅时抛出
+     * @throws BorrowLimitExceededException 用户已达到借阅上限时抛出
      */
-    public boolean borrowBook(String bookId, User user) {
+    public boolean borrowBook(String bookId, User user)
+            throws BookNotFoundException, BookNotAvailableException, BorrowLimitExceededException {
         Book book = findBookById(bookId);
-        if (book == null || user == null) {
+        if (user == null) {
             return false;
         }
-        return book.borrow(user, new Date());
+        if (!book.isAvailable()) {
+            throw new BookNotAvailableException(bookId);
+        }
+        if (user instanceof Librarian) {
+            throw new BookNotAvailableException(bookId);
+        }
+        if (user.hasReachedBorrowLimit()) {
+            throw new BorrowLimitExceededException(user.getId(), user.getBorrowLimit());
+        }
+        if (!book.borrow(user, new Date())) {
+            throw new BookNotAvailableException(bookId);
+        }
+        return true;
     }
 
     /**
      * 图书归还：委托 {@link Book#returnItem(Date)} 使用当前时间完成归还并同步借阅者数量。
      *
      * @param bookId 图书编号
-     * @return 归还成功返回 true；图书不存在、未借出或编号为空返回 false
+     * @return 归还成功返回 true；图书未借出时返回 false
+     * @throws BookNotFoundException 图书不存在或编号为空时抛出
      */
-    public boolean returnBook(String bookId) {
+    public boolean returnBook(String bookId) throws BookNotFoundException {
         Book book = findBookById(bookId);
-        if (book == null) {
-            return false;
-        }
         return book.returnItem(new Date());
     }
 }

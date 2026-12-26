@@ -17,6 +17,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import exception.LibraryException;
+import exception.UserNotFoundException;
 import model.Librarian;
 import model.Student;
 import model.Teacher;
@@ -105,8 +107,11 @@ class UserManagerTest {
     @DisplayName("添加用户：拒绝 null 与重复编号，合法用户追加并同步列表、索引和泛型容器")
     void addUserRejectsNullAndDuplicateAndAddsValid() throws Exception {
         UserManager manager = new UserManager();
-        assertFalse(manager.addUser(null));
-        assertFalse(manager.addUser(new Student("S001", "重复编号", "STU999")));
+        LibraryException nullUser = assertThrows(LibraryException.class, () -> manager.addUser(null));
+        assertEquals("用户不能为空", nullUser.getMessage());
+        LibraryException duplicate = assertThrows(LibraryException.class,
+                () -> manager.addUser(new Student("S001", "重复编号", "STU999")));
+        assertTrue(duplicate.getMessage().contains("S001"));
         assertStructuresInSync(manager, 6);
         assertTrue(manager.addUser(new Student("S010", "重复学号无妨", "STU010")),
                 "首次添加 S010 应成功");
@@ -118,7 +123,9 @@ class UserManagerTest {
         List<User> list = field(manager, "userList");
         assertSame(added, list.get(list.size() - 1), "新用户应追加到列表末尾");
         assertStructuresInSync(manager, 8);
-        assertFalse(manager.addUser(new Teacher("S011", "重复", "TEA011")));
+        LibraryException duplicateAfterAdd = assertThrows(LibraryException.class,
+                () -> manager.addUser(new Teacher("S011", "重复", "TEA011")));
+        assertTrue(duplicateAfterAdd.getMessage().contains("S011"));
         assertEquals(8, manager.getUserCount());
         assertStructuresInSync(manager, 8);
     }
@@ -137,7 +144,7 @@ class UserManagerTest {
 
         assertTrue(manager.deleteUser("S010"));
         assertEquals(119, manager.getUserCount());
-        assertNull(manager.findUserById("S010"));
+        assertThrows(UserNotFoundException.class, () -> manager.findUserById("S010"));
         assertStructuresInSync(manager, 119);
         assertTrue(manager.addUser(new Student("S124", "扩容后新增", "STU124")));
         assertEquals(120, manager.getUserCount());
@@ -146,22 +153,23 @@ class UserManagerTest {
     }
 
     @Test
-    @DisplayName("删除用户：同步移除列表、索引、容器元素；编号为空或不存在返回 false")
+    @DisplayName("删除用户：同步移除列表、索引、容器元素；编号为空或不存在抛出 UserNotFoundException")
     void deleteUserSyncsStructuresAndHandlesMissing() throws Exception {
         UserManager manager = new UserManager();
-        assertFalse(manager.deleteUser(null));
-        assertFalse(manager.deleteUser(""));
-        assertFalse(manager.deleteUser("S999"));
+        assertThrows(UserNotFoundException.class, () -> manager.deleteUser(null));
+        assertThrows(UserNotFoundException.class, () -> manager.deleteUser(""));
+        UserNotFoundException missing = assertThrows(UserNotFoundException.class, () -> manager.deleteUser("S999"));
+        assertTrue(missing.getMessage().contains("S999"));
         assertStructuresInSync(manager, 6);
 
         assertTrue(manager.deleteUser("S001"));
         assertEquals(5, manager.getUserCount());
-        assertNull(manager.findUserById("S001"));
+        assertThrows(UserNotFoundException.class, () -> manager.findUserById("S001"));
         List<User> users = manager.getUsers();
         assertEquals("S002", users.get(3).getId());
         assertEquals("S003", users.get(4).getId());
         assertStructuresInSync(manager, 5);
-        assertFalse(manager.deleteUser("S001"));
+        assertThrows(UserNotFoundException.class, () -> manager.deleteUser("S001"));
         assertStructuresInSync(manager, 5);
     }
 
@@ -180,24 +188,27 @@ class UserManagerTest {
         student.returnItem();
         assertEquals(0, student.getBorrowedCount());
         assertTrue(manager.deleteUser("S001"));
-        assertNull(manager.findUserById("S001"));
+        assertThrows(UserNotFoundException.class, () -> manager.findUserById("S001"));
         assertEquals(5, manager.getUserCount());
         assertStructuresInSync(manager, 5);
     }
 
     @Test
-    @DisplayName("按编号查找：不存在或 null 返回 null")
-    void findUserByIdHandlesNullAndUnknown() {
+    @DisplayName("按编号查找：不存在、空串或 null 抛出 UserNotFoundException，消息包含原编号")
+    void findUserByIdHandlesNullAndUnknown() throws Exception {
         UserManager manager = new UserManager();
-        assertNull(manager.findUserById(null));
-        assertNull(manager.findUserById(""));
-        assertNull(manager.findUserById("S999"));
+        assertTrue(assertThrows(UserNotFoundException.class, () -> manager.findUserById(null))
+                .getMessage().contains("null"));
+        assertThrows(UserNotFoundException.class, () -> manager.findUserById(""));
+        UserNotFoundException missing = assertThrows(UserNotFoundException.class,
+                () -> manager.findUserById("S999"));
+        assertTrue(missing.getMessage().contains("S999"));
         assertNotNull(manager.findUserById("T002"));
     }
 
     @Test
     @DisplayName("Stream 模糊搜索：中文子串、去首尾空白、忽略英文大小写，空关键词返回空列表")
-    void searchUsersByNameFuzzyAndCaseInsensitive() {
+    void searchUsersByNameFuzzyAndCaseInsensitive() throws Exception {
         UserManager manager = new UserManager();
         List<User> xiao = manager.searchUsersByName("小");
         assertEquals(3, xiao.size());
@@ -226,7 +237,7 @@ class UserManagerTest {
 
     @Test
     @DisplayName("Stream 类型筛选：STUDENT/TEACHER/LIBRARIAN，忽略大小写与首尾空白，非法类型返回空列表")
-    void getUsersByTypeFilters() {
+    void getUsersByTypeFilters() throws Exception {
         UserManager manager = new UserManager();
         List<User> students = manager.getUsersByType("STUDENT");
         assertEquals(3, students.size());
@@ -248,8 +259,8 @@ class UserManagerTest {
     }
 
     @Test
-    @DisplayName("更新姓名：存在且合法才成功，空白姓名或不存在用户返回 false")
-    void updateUserChangesNameAndValidates() {
+    @DisplayName("更新姓名：存在且合法才成功，空白姓名返回 false，不存在用户抛出 UserNotFoundException")
+    void updateUserChangesNameAndValidates() throws Exception {
         UserManager manager = new UserManager();
         assertTrue(manager.updateUser("S001", "  王小明改  "));
         assertEquals("王小明改", manager.findUserById("S001").getName());
@@ -259,8 +270,11 @@ class UserManagerTest {
         assertFalse(manager.updateUser("S001", "   "));
         assertEquals("王小明改", manager.findUserById("S001").getName());
 
-        assertFalse(manager.updateUser("S999", "无此人"));
-        assertFalse(manager.updateUser(null, "空编号"));
+        UserNotFoundException missing = assertThrows(UserNotFoundException.class,
+                () -> manager.updateUser("S999", "无此人"));
+        assertTrue(missing.getMessage().contains("S999"));
+        assertThrows(UserNotFoundException.class, () -> manager.updateUser(null, "空编号"));
+        assertEquals("王小明改", manager.findUserById("S001").getName(), "失败更新不得改变姓名");
         assertTrue(manager.updateUser("S002", "李小红改"), "合法更新应成功");
         assertEquals("李小红改", manager.findUserById("S002").getName());
 
@@ -272,7 +286,7 @@ class UserManagerTest {
 
     @Test
     @DisplayName("getUsers 返回新列表快照，修改返回列表不影响管理器内部状态")
-    void getUsersReturnsDefensiveCopy() {
+    void getUsersReturnsDefensiveCopy() throws Exception {
         UserManager manager = new UserManager();
         List<User> copy = manager.getUsers();
         assertEquals(6, copy.size());
@@ -286,7 +300,7 @@ class UserManagerTest {
 
     @Test
     @DisplayName("displayAllUsers 输出全部用户、中文角色、已借数量与总数")
-    void displayAllUsersFormatted() {
+    void displayAllUsersFormatted() throws Exception {
         UserManager manager = new UserManager();
         User student = manager.findUserById("S001");
         assertTrue(student.borrowItem());
@@ -326,7 +340,7 @@ class UserManagerTest {
 
     @Test
     @DisplayName("formatUserInfo 对 null 返回占位文字，正常用户包含角色与借阅计数")
-    void formatUserInfoHandlesNull() {
+    void formatUserInfoHandlesNull() throws Exception {
         UserManager manager = new UserManager();
         assertEquals("（空记录）", manager.formatUserInfo(null));
         String formatted = manager.formatUserInfo(manager.findUserById("T001"));
@@ -359,7 +373,7 @@ class UserManagerTest {
 
     @Test
     @DisplayName("可选 TreeSet 演示：按姓名升序、同名去重，不改变原始列表顺序")
-    void treeSetDemoSortsAndDeduplicatesWithoutChangingOriginalList() {
+    void treeSetDemoSortsAndDeduplicatesWithoutChangingOriginalList() throws Exception {
         UserManager manager = new UserManager();
         assertTrue(manager.addUser(new Student("S010", "Alice", "STU010")));
         assertTrue(manager.addUser(new Student("S011", "Bob", "STU011")));

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.ByteArrayOutputStream;
@@ -16,6 +17,10 @@ import java.util.Calendar;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import exception.BookNotAvailableException;
+import exception.BookNotFoundException;
+import exception.BorrowLimitExceededException;
+import exception.LibraryException;
 import model.Book;
 import model.BookCategory;
 import model.Librarian;
@@ -124,8 +129,11 @@ class BookManagerTest {
     @DisplayName("添加图书：拒绝 null 与重复编号，合法图书追加并同步列表、索引和泛型容器")
     void addBookRejectsNullAndDuplicate() throws Exception {
         BookManager manager = newManager();
-        assertFalse(manager.addBook(null));
-        assertFalse(manager.addBook(book("B001", BookCategory.FICTION)));
+        LibraryException nullBook = assertThrows(LibraryException.class, () -> manager.addBook(null));
+        assertEquals("图书不能为空", nullBook.getMessage());
+        LibraryException duplicate = assertThrows(LibraryException.class,
+                () -> manager.addBook(book("B001", BookCategory.FICTION)));
+        assertTrue(duplicate.getMessage().contains("B001"));
         assertStructuresInSync(manager, 9);
 
         Book added = book("B100", BookCategory.FICTION);
@@ -136,7 +144,7 @@ class BookManagerTest {
         assertSame(added, list.get(list.size() - 1), "新书应追加到列表末尾");
         assertStructuresInSync(manager, 10);
 
-        assertFalse(manager.addBook(book("B100", BookCategory.TEXTBOOK)));
+        assertThrows(LibraryException.class, () -> manager.addBook(book("B100", BookCategory.TEXTBOOK)));
         assertEquals(10, manager.getBookCount());
         assertStructuresInSync(manager, 10);
     }
@@ -155,7 +163,9 @@ class BookManagerTest {
 
         assertTrue(manager.deleteBook("B050"));
         assertEquals(149, manager.getBookCount());
-        assertNull(manager.findBookById("B050"));
+        BookNotFoundException missing = assertThrows(BookNotFoundException.class,
+                () -> manager.findBookById("B050"));
+        assertTrue(missing.getMessage().contains("B050"));
         assertStructuresInSync(manager, 149);
         assertTrue(manager.addBook(book("B151", BookCategory.TEXTBOOK)));
         assertEquals(150, manager.getBookCount());
@@ -167,9 +177,9 @@ class BookManagerTest {
     @DisplayName("删除图书：同步移除列表、索引、容器元素；借出图书不可删除")
     void deleteBookSyncsStructuresAndProtectsBorrowedBooks() throws Exception {
         BookManager manager = newManager();
-        assertFalse(manager.deleteBook(null));
-        assertFalse(manager.deleteBook(""));
-        assertFalse(manager.deleteBook("B999"));
+        assertThrows(BookNotFoundException.class, () -> manager.deleteBook(null));
+        assertThrows(BookNotFoundException.class, () -> manager.deleteBook(""));
+        assertThrows(BookNotFoundException.class, () -> manager.deleteBook("B999"));
 
         Student student = new Student("S001", "王小明", "STU001");
         assertTrue(manager.borrowBook("B006", student));
@@ -179,7 +189,7 @@ class BookManagerTest {
 
         assertTrue(manager.deleteBook("B001"));
         assertEquals(8, manager.getBookCount());
-        assertNull(manager.findBookById("B001"));
+        assertThrows(BookNotFoundException.class, () -> manager.findBookById("B001"));
         assertNotNull(manager.findBookById("B002"));
         assertNotNull(manager.findBookById("B009"));
         assertStructuresInSync(manager, 8);
@@ -187,23 +197,26 @@ class BookManagerTest {
         assertEquals(7, available.size(), "9 本中 B006 已借出、B001 已删除，可借列表应为 7 本");
         assertEquals("B002", available.get(0).getId());
         assertFalse(available.stream().anyMatch(book -> "B001".equals(book.getId())));
-        assertFalse(manager.deleteBook("B001"));
+        assertThrows(BookNotFoundException.class, () -> manager.deleteBook("B001"));
         assertStructuresInSync(manager, 8);
     }
 
     @Test
-    @DisplayName("按编号查找：不存在或 null 返回 null，重复删除不影响索引")
-    void findBookByIdHandlesNullAndUnknown() {
+    @DisplayName("按编号查找：不存在、空串或 null 抛出 BookNotFoundException，消息包含原编号")
+    void findBookByIdHandlesNullAndUnknown() throws Exception {
         BookManager manager = newManager();
-        assertNull(manager.findBookById(null));
-        assertNull(manager.findBookById(""));
-        assertNull(manager.findBookById("B999"));
+        assertTrue(assertThrows(BookNotFoundException.class, () -> manager.findBookById(null))
+                .getMessage().contains("null"));
+        assertThrows(BookNotFoundException.class, () -> manager.findBookById(""));
+        BookNotFoundException missing = assertThrows(BookNotFoundException.class,
+                () -> manager.findBookById("B999"));
+        assertTrue(missing.getMessage().contains("B999"));
         assertNotNull(manager.findBookById("B005"));
     }
 
     @Test
     @DisplayName("Stream 可借/已借列表随状态变化，返回新列表且修改快照不影响内部")
-    void availableAndBorrowedListsReflectStateAndAreDefensiveCopies() {
+    void availableAndBorrowedListsReflectStateAndAreDefensiveCopies() throws Exception {
         BookManager manager = newManager();
         Student student = new Student("S001", "王小明", "STU001");
         assertEquals(9, manager.getAvailableBooks().size());
@@ -235,17 +248,19 @@ class BookManagerTest {
 
     @Test
     @DisplayName("借阅委托领域规则：学生可借教材，不能借参考书；教师可借参考书；管理员不可借")
-    void borrowBookAppliesDomainRules() {
+    void borrowBookAppliesDomainRules() throws Exception {
         BookManager manager = newManager();
         Student student = new Student("S001", "王小明", "STU001");
         Teacher teacher = new Teacher("T001", "张教授", "TEA001");
         Librarian librarian = new Librarian("L001", "管理员", "EMP001");
 
-        assertFalse(manager.borrowBook(null, student));
-        assertFalse(manager.borrowBook("B999", student));
+        assertThrows(BookNotFoundException.class, () -> manager.borrowBook(null, student));
+        assertThrows(BookNotFoundException.class, () -> manager.borrowBook("B999", student));
         assertFalse(manager.borrowBook("B001", null));
-        assertFalse(manager.borrowBook("B001", librarian));
-        assertFalse(manager.borrowBook("B004", student), "学生不能借参考书");
+        assertThrows(BookNotAvailableException.class, () -> manager.borrowBook("B001", librarian));
+        BookNotAvailableException referenceForbidden = assertThrows(BookNotAvailableException.class,
+                () -> manager.borrowBook("B004", student));
+        assertTrue(referenceForbidden.getMessage().contains("B004"));
         assertTrue(manager.findBookById("B004").isAvailable());
 
         assertTrue(manager.borrowBook("B001", student));
@@ -257,7 +272,8 @@ class BookManagerTest {
         assertNotNull(textbook.getDueDate());
         long days = (textbook.getDueDate().getTime() - textbook.getBorrowDate().getTime()) / ONE_DAY_MILLIS;
         assertTrue(days >= 59 && days <= 61, "学生借教材应为约 60 天，实际 " + days);
-        assertFalse(manager.borrowBook("B001", teacher), "已借出的图书不能再次借阅");
+        assertThrows(BookNotAvailableException.class, () -> manager.borrowBook("B001", teacher),
+                "已借出的图书不能再次借阅");
 
         assertTrue(manager.borrowBook("B004", teacher));
         Book reference = manager.findBookById("B004");
@@ -268,13 +284,29 @@ class BookManagerTest {
     }
 
     @Test
+    @DisplayName("学生达到借阅上限后继续借阅抛出 BorrowLimitExceededException，消息含用户与上限")
+    void borrowAtLimitThrowsBorrowLimitExceededException() throws Exception {
+        BookManager manager = newManager();
+        Student student = new Student("S001", "王小明", "STU001");
+        for (String id : new String[]{"B001", "B002", "B003", "B006", "B007"}) {
+            assertTrue(manager.borrowBook(id, student));
+        }
+        assertEquals(5, student.getBorrowedCount());
+        BorrowLimitExceededException limit = assertThrows(BorrowLimitExceededException.class,
+                () -> manager.borrowBook("B008", student));
+        assertTrue(limit.getMessage().contains("S001"));
+        assertTrue(limit.getMessage().contains("5"));
+        assertTrue(manager.findBookById("B008").isAvailable(), "达到上限时不应改变图书状态");
+    }
+
+    @Test
     @DisplayName("归还同步图书状态、借阅信息与用户数量；重复归还失败")
-    void returnBookRestoresStateAndUserCount() {
+    void returnBookRestoresStateAndUserCount() throws Exception {
         BookManager manager = newManager();
         Student student = new Student("S001", "王小明", "STU001");
         assertTrue(manager.borrowBook("B001", student));
-        assertFalse(manager.returnBook(null));
-        assertFalse(manager.returnBook("B999"));
+        assertThrows(BookNotFoundException.class, () -> manager.returnBook(null));
+        assertThrows(BookNotFoundException.class, () -> manager.returnBook("B999"));
         assertFalse(manager.returnBook("B002"), "在馆图书不能归还");
 
         assertTrue(manager.returnBook("B001"));
@@ -291,7 +323,7 @@ class BookManagerTest {
 
     @Test
     @DisplayName("Stream 过滤指定用户借阅并按应还日期升序，无匹配或空编号返回空列表")
-    void borrowedBooksByUserAreSortedByDueDateAscending() {
+    void borrowedBooksByUserAreSortedByDueDateAscending() throws Exception {
         BookManager manager = newManager();
         Student student = new Student("S900", "排序测试", "STU900");
         Date marchFirst = fixedDate(2026, 3, 1);
@@ -324,7 +356,7 @@ class BookManagerTest {
 
     @Test
     @DisplayName("displayAllBooks 输出格式化列表、状态、ISBN、书名与作者")
-    void displayAllBooksFormatsInformation() {
+    void displayAllBooksFormatsInformation() throws Exception {
         BookManager manager = newManager();
         String initial = capture(manager::displayAllBooks);
         assertTrue(initial.contains("=== 所有图书列表 ==="));
@@ -345,7 +377,7 @@ class BookManagerTest {
 
     @Test
     @DisplayName("displayStatistics 使用 Stream 统计总量、可借、已借，并输出泛型容器数量而非容量")
-    void displayStatisticsCounts() {
+    void displayStatisticsCounts() throws Exception {
         BookManager manager = newManager();
         Student student = new Student("S001", "王小明", "STU001");
         assertTrue(manager.borrowBook("B001", student));
@@ -360,7 +392,7 @@ class BookManagerTest {
 
     @Test
     @DisplayName("formatBookInfo 对 null 返回占位文字，正常图书包含关键字段")
-    void formatBookInfoHandlesNull() {
+    void formatBookInfoHandlesNull() throws Exception {
         BookManager manager = newManager();
         assertEquals("（空记录）", manager.formatBookInfo(null));
         String formatted = manager.formatBookInfo(manager.findBookById("B002"));

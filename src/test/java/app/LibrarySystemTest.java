@@ -34,10 +34,10 @@ class LibrarySystemTest {
 
     @Test
     @DisplayName("start() 输出标题、初始化统计、欢迎语与主菜单，输入 0 正常退出")
-    void startWithScriptedExit() {
+    void startWithScriptedExit() throws Exception {
         String output = runWithInput("0\n", () -> new LibrarySystem().start());
         assertTrue(output.contains("===================================="));
-        assertTrue(output.contains("    简易图书馆管理系统实训3"));
+        assertTrue(output.contains("    简易图书馆管理系统实训4"));
         assertTrue(output.contains("系统初始化完成！"));
         assertTrue(output.contains("已加载 9 本图书"));
         assertTrue(output.contains("已加载 6 个用户"));
@@ -51,7 +51,7 @@ class LibrarySystemTest {
 
     @Test
     @DisplayName("main() 使用标准输入完成图书浏览后退出，不调用 System.exit")
-    void mainCanRunBrowseFlow() {
+    void mainCanRunBrowseFlow() throws Exception {
         String output = runWithInput("2\n0\n", () -> LibrarySystem.main(new String[0]));
         assertTrue(output.contains("系统初始化完成！"));
         assertTrue(output.contains("=== 所有图书列表 ==="));

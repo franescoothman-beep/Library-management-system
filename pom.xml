@@ -6,7 +6,7 @@
 
     <groupId>com.library</groupId>
     <artifactId>library</artifactId>
-    <version>0.3.0-stage3</version>
+    <version>0.4.0-stage4</version>
     <packaging>jar</packaging>
 
     <name>library</name>

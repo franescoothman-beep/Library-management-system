@@ -8,6 +8,8 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
+import exception.LibraryException;
+import exception.UserNotFoundException;
 import model.Librarian;
 import model.Student;
 import model.Teacher;
@@ -15,8 +17,9 @@ import model.User;
 import util.GenericContainer;
 
 /**
- * 用户管理类（阶段3集合版）：使用 {@link ArrayList} 保存用户、{@link HashMap} 按编号索引，
- * 提供增删查、Stream 模糊搜索与类型筛选、更新、统计，以及可选的 {@link TreeSet} 排序演示。
+ * 用户管理类（阶段4异常版）：使用 {@link ArrayList} 保存用户、{@link HashMap} 按编号索引，
+ * 提供增删查、Stream 模糊搜索与类型筛选、更新、统计，以及可选的 {@link TreeSet} 排序演示；
+ * 关键业务失败通过受检异常表达。
  *
  * <p>集合不设固定容量；主数据源 {@code userList} 与索引 {@code userIdIndex}、泛型容器
  * {@code userContainer} 保存同一批用户对象的引用，每次增删同步更新三者。
@@ -44,29 +47,42 @@ public class UserManager {
     }
 
     /**
-     * 初始化示例用户：1 个管理员、2 个教师、3 个学生。
+     * 初始化示例用户：1 个管理员、2 个教师、3 个学生；重复调用不会重复添加。
      */
     private void initSampleUsers() {
-        // 添加管理员
-        addUser(new Librarian("L001", "管理员", "EMP001"));
-        // 添加教师
-        addUser(new Teacher("T001", "张教授", "TEA001"));
-        addUser(new Teacher("T002", "李教授", "TEA002"));
-        // 添加学生
-        addUser(new Student("S001", "王小明", "STU001"));
-        addUser(new Student("S002", "李小红", "STU002"));
-        addUser(new Student("S003", "赵小刚", "STU003"));
+        User[] samples = {
+            new Librarian("L001", "管理员", "EMP001"),
+            new Teacher("T001", "张教授", "TEA001"),
+            new Teacher("T002", "李教授", "TEA002"),
+            new Student("S001", "王小明", "STU001"),
+            new Student("S002", "李小红", "STU002"),
+            new Student("S003", "赵小刚", "STU003")
+        };
+        for (User user : samples) {
+            if (userIdIndex.containsKey(user.getId())) {
+                continue;
+            }
+            try {
+                addUser(user);
+            } catch (LibraryException e) {
+                throw new IllegalStateException("初始化示例用户失败：" + e.getMessage(), e);
+            }
+        }
     }
 
     /**
      * 添加一个用户，并同步列表、编号索引与泛型容器。
      *
      * @param user 待添加用户
-     * @return 添加成功返回 true；用户为 null 或用户编号重复返回 false
+     * @return 添加成功返回 true
+     * @throws LibraryException 用户为 null 或用户编号重复时抛出
      */
-    public boolean addUser(User user) {
-        if (user == null || findUserById(user.getId()) != null) {
-            return false;
+    public boolean addUser(User user) throws LibraryException {
+        if (user == null) {
+            throw new LibraryException("用户不能为空");
+        }
+        if (userIdIndex.containsKey(user.getId())) {
+            throw new LibraryException("用户编号已存在：" + user.getId());
         }
         userList.add(user);
         userIdIndex.put(user.getId(), user);
@@ -79,11 +95,12 @@ public class UserManager {
      * 仍有未归还图书的用户不允许删除。
      *
      * @param userId 用户编号
-     * @return 删除成功返回 true；未找到、编号为空或用户仍有借阅返回 false
+     * @return 删除成功返回 true；用户仍有借阅时返回 false
+     * @throws UserNotFoundException 用户不存在或编号为空时抛出
      */
-    public boolean deleteUser(String userId) {
+    public boolean deleteUser(String userId) throws UserNotFoundException {
         User user = findUserById(userId);
-        if (user == null || user.getBorrowedCount() > 0) {
+        if (user.getBorrowedCount() > 0) {
             return false;
         }
         userList.remove(user);
@@ -96,13 +113,15 @@ public class UserManager {
      * 根据用户编号通过 HashMap 快速查找用户。
      *
      * @param userId 用户编号
-     * @return 找到返回用户对象；未找到或编号为空返回 null
+     * @return 找到的用户对象
+     * @throws UserNotFoundException 未找到或编号为空时抛出
      */
-    public User findUserById(String userId) {
-        if (userId == null) {
-            return null;
+    public User findUserById(String userId) throws UserNotFoundException {
+        User user = userId == null ? null : userIdIndex.get(userId);
+        if (user == null) {
+            throw new UserNotFoundException(userId);
         }
-        return userIdIndex.get(userId);
+        return user;
     }
 
     /**
@@ -148,16 +167,14 @@ public class UserManager {
      *
      * @param userId 用户编号
      * @param name   新姓名（不能为 null 或空白）
-     * @return 更新成功返回 true；用户不存在或新姓名为空返回 false
+     * @return 更新成功返回 true；新姓名为 null 或空白时返回 false
+     * @throws UserNotFoundException 用户不存在时抛出
      */
-    public boolean updateUser(String userId, String name) {
+    public boolean updateUser(String userId, String name) throws UserNotFoundException {
         if (name == null || name.isBlank()) {
             return false;
         }
         User user = findUserById(userId);
-        if (user == null) {
-            return false;
-        }
         user.setName(name.trim());
         return true;
     }

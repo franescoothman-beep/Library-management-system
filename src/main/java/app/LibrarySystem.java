@@ -35,7 +35,7 @@ public class LibrarySystem {
      */
     public void start() {
         System.out.println("====================================");
-        System.out.println("    简易图书馆管理系统实训3");
+        System.out.println("    简易图书馆管理系统实训4");
         System.out.println("====================================");
         System.out.println("系统初始化完成！");
         System.out.println("已加载 " + libraryService.getBookCount() + " 本图书");

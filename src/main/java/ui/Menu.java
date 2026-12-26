@@ -5,6 +5,11 @@ import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.Scanner;
+import exception.BookNotAvailableException;
+import exception.BookNotFoundException;
+import exception.BorrowLimitExceededException;
+import exception.LibraryException;
+import exception.UserNotFoundException;
 import model.Book;
 import model.BookCategory;
 import model.Librarian;
@@ -238,7 +243,7 @@ public class Menu {
     }
 
     /**
-     * 借阅图书流程菜单：检查上限 → 显示可借列表 → 输入编号 → 提示结果。
+     * 借阅图书流程菜单：显示可借列表 → 输入编号 → 调用业务层 → 捕获异常并提示结果。
      */
     private void borrowBookMenu() {
         if (currentUser == null) {
@@ -246,11 +251,6 @@ public class Menu {
         }
         if (currentUser instanceof Librarian) {
             System.out.println("管理员不能借阅图书！");
-            return;
-        }
-        if (!currentUser.canBorrow()) {
-            System.out.println("您已达到借阅上限（" + currentUser.getBorrowedCount() + "/"
-                    + currentUser.getBorrowLimit() + "），无法继续借阅！");
             return;
         }
         List<Book> available = libraryService.getAvailableBooks();
@@ -275,16 +275,22 @@ public class Menu {
             System.out.println("借阅失败：图书编号不能为空！");
             return;
         }
-        Book target = libraryService.findBookById(bookId);
-        if (target == null) {
+        try {
+            Book target = libraryService.findBookById(bookId);
+            if (libraryService.borrowBook(bookId, currentUser)) {
+                System.out.println("借阅成功！《" + target.getTitle() + "》应还日期："
+                        + formatDate(target.getDueDate()));
+            } else {
+                System.out.println("借阅失败：该图书当前不可借阅，或您不满足借阅条件！");
+            }
+        } catch (BookNotFoundException e) {
             System.out.println("借阅失败：未找到该图书！");
-            return;
-        }
-        if (libraryService.borrowBook(bookId, currentUser)) {
-            System.out.println("借阅成功！《" + target.getTitle() + "》应还日期："
-                    + formatDate(target.getDueDate()));
-        } else {
+        } catch (BorrowLimitExceededException e) {
+            System.out.println("借阅失败：您已达到借阅上限，无法继续借阅！");
+        } catch (BookNotAvailableException e) {
             System.out.println("借阅失败：该图书当前不可借阅，或您不满足借阅条件！");
+        } catch (LibraryException e) {
+            System.out.println("借阅失败：" + e.getMessage());
         }
     }
 
@@ -317,19 +323,19 @@ public class Menu {
             System.out.println("归还失败：图书编号不能为空！");
             return;
         }
-        Book target = libraryService.findBookById(bookId);
-        if (target == null) {
+        try {
+            Book target = libraryService.findBookById(bookId);
+            if (!currentUser.getId().equals(target.getBorrowerId())) {
+                System.out.println("归还失败：该书不是您借阅的图书！");
+                return;
+            }
+            if (libraryService.returnBook(bookId, currentUser)) {
+                System.out.println("归还成功！《" + target.getTitle() + "》已归还。");
+            } else {
+                System.out.println("归还失败：该书当前无法归还！");
+            }
+        } catch (BookNotFoundException e) {
             System.out.println("归还失败：未找到该图书！");
-            return;
-        }
-        if (!currentUser.getId().equals(target.getBorrowerId())) {
-            System.out.println("归还失败：该书不是您借阅的图书！");
-            return;
-        }
-        if (libraryService.returnBook(bookId, currentUser)) {
-            System.out.println("归还成功！《" + target.getTitle() + "》已归还。");
-        } else {
-            System.out.println("归还失败：该书当前无法归还！");
         }
     }
 
@@ -432,12 +438,9 @@ public class Menu {
         }
         try {
             Book book = new Book(id, title, author, isbn, category);
-            if (libraryService.addBook(book)) {
-                System.out.println("添加成功！《" + title + "》（" + id + "）已加入馆藏。");
-            } else {
-                System.out.println("添加失败：图书编号已存在！");
-            }
-        } catch (IllegalArgumentException e) {
+            libraryService.addBook(book);
+            System.out.println("添加成功！《" + title + "》（" + id + "）已加入馆藏。");
+        } catch (IllegalArgumentException | LibraryException e) {
             System.out.println("添加失败：" + e.getMessage());
         }
     }
@@ -477,15 +480,15 @@ public class Menu {
             System.out.println("删除失败：图书编号不能为空！");
             return;
         }
-        Book book = libraryService.findBookById(id);
-        if (book == null) {
+        try {
+            Book book = libraryService.findBookById(id);
+            if (libraryService.deleteBook(id)) {
+                System.out.println("删除成功！《" + book.getTitle() + "》已从馆藏移除。");
+            } else {
+                System.out.println("删除失败：该图书当前已借出或不可删除，请先归还！");
+            }
+        } catch (BookNotFoundException e) {
             System.out.println("删除失败：未找到该图书！");
-            return;
-        }
-        if (libraryService.deleteBook(id)) {
-            System.out.println("删除成功！《" + book.getTitle() + "》已从馆藏移除。");
-        } else {
-            System.out.println("删除失败：该图书当前已借出或不可删除，请先归还！");
         }
     }
 
@@ -603,13 +606,10 @@ public class Menu {
                     user = new Librarian(id, name, extraId);
                     break;
             }
-            if (libraryService.addUser(user)) {
-                System.out.println("添加成功！用户 " + name + "（" + id + "，"
-                        + getUserTypeString(user.getUserType()) + "）已加入系统。");
-            } else {
-                System.out.println("添加失败：用户编号已存在！");
-            }
-        } catch (IllegalArgumentException e) {
+            libraryService.addUser(user);
+            System.out.println("添加成功！用户 " + name + "（" + id + "，"
+                    + getUserTypeString(user.getUserType()) + "）已加入系统。");
+        } catch (IllegalArgumentException | LibraryException e) {
             System.out.println("添加失败：" + e.getMessage());
         }
     }
@@ -631,19 +631,19 @@ public class Menu {
             System.out.println("删除失败：用户编号不能为空！");
             return;
         }
-        User user = libraryService.findUserById(id);
-        if (user == null) {
+        try {
+            User user = libraryService.findUserById(id);
+            if (user == currentUser) {
+                System.out.println("删除失败：不能删除当前登录的管理员账户！");
+                return;
+            }
+            if (libraryService.deleteUser(id, currentUser)) {
+                System.out.println("删除成功！用户 " + user.getName() + "（" + id + "）已从系统移除。");
+            } else {
+                System.out.println("删除失败：该用户仍有未归还的图书，无法删除！");
+            }
+        } catch (UserNotFoundException e) {
             System.out.println("删除失败：未找到该用户！");
-            return;
-        }
-        if (user == currentUser) {
-            System.out.println("删除失败：不能删除当前登录的管理员账户！");
-            return;
-        }
-        if (libraryService.deleteUser(id, currentUser)) {
-            System.out.println("删除成功！用户 " + user.getName() + "（" + id + "）已从系统移除。");
-        } else {
-            System.out.println("删除失败：该用户仍有未归还的图书，无法删除！");
         }
     }
 
