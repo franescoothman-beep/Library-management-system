@@ -1,6 +1,6 @@
 # 进度日志
 
-> 当前状态（2026-12-20）：**实训 3「集合优化与泛型应用」已完成**——`List` 主数据源 + `Map` 编号索引 + `TreeSet` 排序演示 + 自定义 `GenericContainer<T>`，保留轻量三层，143 个测试全部通过，版本 `0.3.0-stage3`。阶段 1、2 的规则与功能全部保持回归通过。
+> 当前状态（2026-12-26）：**实训 4「异常处理与系统健壮性」已完成**——5 个自定义受检异常、统一 `LibraryException` 根类、数据层/业务层异常契约与表现层中文提示，保留轻量三层和阶段 3 的集合/泛型设计；148 个测试全部通过，版本 `0.4.0-stage4`。阶段 1–3 的规则与功能全部保持回归通过。
 
 ## 2026-12-19 · 阶段 0–1 启动
 
@@ -81,7 +81,20 @@
 - **文档**：重写 `README.md`；新增 `docs/阶段3设计说明.md`；`docs/项目开发计划.md` 升为 v1.4（阶段 3 已完成 WBS、验收与证据）；重写 `docs/planning/task_plan.md`；更新 `docs/planning/findings.md` 第 7 节与本文件。
 - **Git 交付**：审查 `git status` / `git diff --check` 后分两步提交——代码与测试 `9896c7b feat: implement stage 3 collections and generics`，文档单独提交 `docs: document stage 3 collections and generics`；推送 `main`，创建并推送附注标签 `stage3-collections` 指向最终文档提交，并用 `git ls-remote` 核验远端 `main` 与标签指向一致，工作树干净。
 
+## 2026-12-26 · 阶段 4 异常处理与系统健壮性：实现、验证与交付
+
+- **依据**：用户上传 `实训4.doc` 并要求“开始阶段4”。用 Word COM 提取正文到 `_work/stage4_guide.txt`，导出表格文本逐条核对。要求：至少 4 个自定义受检异常（统一 `LibraryException extends Exception`）、数据层/业务层按契约抛出、`Menu` 所有相关调用点捕获并输出友好中文提示且不打印堆栈、`assert` 可选；不提前实现日志框架/并发/持久化。
+- **异常体系**：新增 `src/main/java/exception/` 5 个类。`LibraryException(String message)` 为受检根类；`BookNotFoundException(String bookId)` 消息 `未找到图书，图书ID：…`；`UserNotFoundException(String userId)` 消息 `未找到用户，用户ID：…`；`BookNotAvailableException(String bookId)` 消息 `图书不可借阅，图书ID：…`；`BorrowLimitExceededException(String userId, int limit)` 消息 `用户 … 已达到借阅上限 … 本`。均保留 `serialVersionUID`。
+- **`manager.BookManager`**：`addBook` 对 `null`/重复编号抛 `LibraryException`；`findBookById` 对 `null`/不存在抛 `BookNotFoundException`；`deleteBook` 未找到抛异常、已借出返回 `false`；`borrowBook` 未找到抛异常，用户 `null` 返回 `false`，已借出/管理员/领域规则拒绝抛 `BookNotAvailableException`，达到上限抛 `BorrowLimitExceededException`；`returnBook` 未找到抛异常、未借出返回 `false`。异常检查先于集合修改，保持 List/Map/GenericContainer 同步。
+- **`manager.UserManager`**：`addUser` 空/重复抛 `LibraryException`；`findUserById`/`deleteUser`/`updateUser` 未找到抛 `UserNotFoundException`；删除仍有借阅返回 `false`；`updateUser` 空白姓名返回 `false` 且不修改。保留阶段 3 的 Stream 查询、TreeSet 演示、防御副本。
+- **`service.LibraryService`**：声明并传递异常；`login` 捕获 `UserNotFoundException` 返回 `null`（保持登录失败界面约定），是唯一有意转换异常的方法；`borrowBook` 对 `null`/管理员返回 `false` 后委托；`returnBook` 先查找图书（不存在抛异常），非本人返回 `false`；`deleteUser` 对 `null` 编号/操作人或删除自己返回 `false`；其余维护/查询按契约委托。字段仍只有两个管理类。
+- **`ui.Menu`**：在登录/借阅/归还/添加/删除等业务调用入口捕获异常；常见异常输出既有友好短句（`借阅失败：未找到该图书！`、`借阅失败：该图书当前不可借阅，或您不满足借阅条件！`、`借阅失败：您已达到借阅上限，无法继续借阅！`、`归还失败：未找到该图书！`、`删除失败：未找到该图书！`、`删除失败：未找到该用户！`、`删除失败：该用户仍有未归还的图书，无法删除！` 等）；`添加失败：`+`e.getMessage()`（重复编号显示 `添加失败：图书编号已存在：B001`/`添加失败：用户编号已存在：S001`）；不打印堆栈。清理添加图书/用户菜单中已不可达的旧 `else`。`app.LibrarySystem` 标题改“实训4”；`pom.xml` 版本 `0.4.0-stage4`。
+- **测试**：新增 `exception/ExceptionContractTest` 4 个（继承层次/受检、消息含编号、消息含用户与上限、基类捕获子类）；`BookManagerTest` 14→15（新增异常路径/状态不变）；`UserManagerTest` 15、`LibraryServiceTest` 14、`MenuTest` 33、`LibrarySystemTest` 2 改造异常断言；model 56、LayeringTest 4、GenericContainerTest 5 回归。`mvn -B clean test` → **148 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS**（阶段 3 基线 143，净增 5）。`mvn -B clean verify` BUILD SUCCESS，`target/library-0.4.0-stage4.jar` **46,685 字节**。
+- **演示**：`_work/demos/stage4-{student,admin,input-errors}-{input,output,error}.txt`，JDK 21 以 UTF-8 参数运行 JAR，三组均 exit 0、stderr 为空、输出无异常类名/栈帧。学生异常覆盖借不存在图书、借不可借参考书、5 本成功、第 6 本达到上限、归还不存在图书；管理员异常覆盖重复添加图书/用户、删除不存在对象、删除已借出图书、删除仍有借阅用户；输入错误覆盖 `abc` 重试、无效菜单 `9`、不存在用户 `X999`、空串/空白用户编号。
+- **文档**：重写 `README.md`（阶段 4、`0.4.0-stage4`、148 测试、46,685 字节 JAR、异常体系与演示证据）；新增 `docs/阶段4设计说明.md`；`docs/项目开发计划.md` 升为 v1.5（阶段 4 已完成 WBS/验收）；重写 `docs/planning/task_plan.md`，更新 `findings.md` 第 8 节与本文件。
+- **Git 交付**：`git diff --check` 通过；代码与测试提交 `c324a42 feat: implement stage 4 exception handling`；文档单独提交 `docs: document stage 4 exception handling`（即 `stage4-exceptions` 标签所指提交）；推送 `main` 并创建、推送 `stage4-exceptions` 附注标签，`git ls-remote` 核验远端 `main` 与标签解引用后的提交均为当前文档提交，工作树干净。最终回归 `mvn -B clean verify`：148 tests 全绿、JAR 46,685 字节（`_work/stage4-final-verify.log`）。
+
 ## 下一步（待用户提供阶段指导书后开始）
 
-- **实训 4**：先读取《实训4.doc》指导书再实施异常处理与系统健壮性，不提前假设具体内容；本阶段 143 个测试作为回归基线。
+- **实训 5**：先读取《实训5.doc》再实施多线程与并发处理，不提前假设具体内容；本阶段 **148 个测试**作为回归基线。
 - **后续阶段**：按各自指导书执行并发、系统整合与报告；课程最终提交物另含 Word 课程设计报告与 5–8 分钟 MP4 演示视频（当前阶段未开始）。

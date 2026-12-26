@@ -234,3 +234,45 @@
 - 重写 `README.md` 为阶段 3 版本（`0.3.0-stage3`、143 测试、42,087 字节 JAR、三结构架构与 TreeSet 菜单说明）；新增 `docs/阶段3设计说明.md`；`docs/项目开发计划.md` 升为 v1.4，阶段 3 更新为已完成 WBS 与验收；重写 `docs/planning/task_plan.md`，更新本文件与 `docs/planning/progress.md`。
 - 阶段 3 代码、测试与文档已完成并验证；代码与测试提交 `9896c7b feat: implement stage 3 collections and generics`，文档单独提交后随 `main` 推送，`stage3-collections` 附注标签指向最终文档提交并推送核验（详见 `progress.md`）。
 - 后续阶段（异常、并发、整合）须先读取对应实训指导书，不提前实现；本阶段 143 个测试作为回归基线。
+
+## 8. 阶段 4：异常处理与系统健壮性（2026-12-26）
+
+### 8.1 指导书核对（《实训4.doc》）
+
+- 用户于 2026-12-26 上传 `实训4.doc` 并要求“开始阶段4”。使用 Word COM 提取正文到 `_work/stage4_guide.txt`，另导出表格文本逐条核对；指导书示例中的旧数组版残留（如 `MAX_USERSuserCount`）不照抄，以阶段 3 的集合实现为准。
+- 要求至少 4 个自定义异常：`LibraryException extends Exception`，含 `String` 构造；子类 `BookNotFoundException(String bookId)`、`UserNotFoundException(String userId)`、`BookNotAvailableException(String bookId)`、`BorrowLimitExceededException(String userId, int limit)`；异常消息应包含编号/上限等上下文。
+- 数据层契约：`BookManager.findBookById`/`deleteBook`/`borrowBook`/`returnBook` 在找不到图书时抛 `BookNotFoundException`；不可借/已借出抛 `BookNotAvailableException`；达到上限抛 `BorrowLimitExceededException`；`addBook` 空值/重复抛 `LibraryException`。`UserManager.findUserById`/`deleteUser`/`updateUser` 找不到用户抛 `UserNotFoundException`；`addUser` 空值/重复抛 `LibraryException`。
+- 表现层：`Menu` 在所有相关调用点 `try-catch`，输出友好中文提示，不打印堆栈；`assert` 为可选内容。
+- 范围边界：不提前实现日志框架、错误码枚举、并发、持久化、续借、借阅历史。
+
+### 8.2 异常体系与设计决策
+
+- 新增 `src/main/java/exception/`：`LibraryException` 直接继承 `Exception`，仅提供 `LibraryException(String message)`；4 个具体异常均直接继承根类，保留 `serialVersionUID`，构造器拼接固定中文消息模板：
+  - `BookNotFoundException(bookId)` → `未找到图书，图书ID：` + bookId；
+  - `UserNotFoundException(userId)` → `未找到用户，用户ID：` + userId；
+  - `BookNotAvailableException(bookId)` → `图书不可借阅，图书ID：` + bookId；
+  - `BorrowLimitExceededException(userId, limit)` → `用户 ` + userId + ` 已达到借阅上限 ` + limit + ` 本`。
+- **为什么用受检异常**：编译期强制调用方处理，符合实训“不能吞异常、必须给出提示”的目标；与 JDK 运行期异常区分，后者仍表示程序错误。
+- **为什么用统一基类 + 子类**：`Menu` 可统一兜底捕获 `LibraryException`，测试和调用方也可按子类精确处理；不把通用空值/重复单独建类，使用根类即可。
+- **`BookManager`**：`addBook` 空→`LibraryException("图书不能为空")`，重复→`LibraryException("图书编号已存在：" + id)`；`findBookById` 对 `null`/不存在→`BookNotFoundException(bookId)`；`deleteBook` 未找到抛异常，已借出/不可借返回 `false`；`borrowBook` 先查找（不存在抛），用户 `null` 返回 `false`，已借出/管理员借阅/`Book.borrow` 返回 `false` → `BookNotAvailableException`，`user.hasReachedBorrowLimit()` → `BorrowLimitExceededException`；`returnBook` 未找到抛异常，未借出返回 `false`。所有检查在修改集合之前，异常路径不破坏 List/Map/GenericContainer 同步。
+- **`UserManager`**：`addUser` 空→`LibraryException("用户不能为空")`，重复→`LibraryException("用户编号已存在：" + id)`；`findUserById` 对 `null`/不存在→`UserNotFoundException`；`deleteUser` 未找到抛异常，`borrowedCount > 0` 返回 `false`；`updateUser` 先判姓名 `null`/空白返回 `false`（不修改、不查找），否则查找（不存在抛异常）并 `setName(trim)`。
+- **`LibraryService`**：只保留两个管理类字段；`login` 捕获 `UserNotFoundException` 返回 `null`（空/空白同样 `null`），是唯一有意转换异常的方法；其余查询/借还/维护方法声明并传递对应受检异常；`borrowBook(null/Librarian)` 返回 `false`，`returnBook(null)` 返回 `false`，`returnBook` 先查找图书（不存在抛异常），非本人返回 `false`；`deleteUser` 对 `null` 编号/操作人或删除自己返回 `false`，其余委托并传递异常；`addBook`/`addUser` 直接委托并声明 `LibraryException`。
+- **`Menu`**：在登录/借阅/归还/添加图书/删除图书/添加用户/删除用户等业务调用入口 `try-catch`；常见异常输出既有友好短句：`借阅失败：未找到该图书！`、`借阅失败：该图书当前不可借阅，或您不满足借阅条件！`、`借阅失败：您已达到借阅上限，无法继续借阅！`、`归还失败：未找到该图书！`、`删除失败：未找到该图书！`、`删除失败：该用户仍有未归还的图书，无法删除！` 等；`添加失败：`+`e.getMessage()`（重复时显示 `添加失败：图书编号已存在：B001`/`添加失败：用户编号已存在：S001`）；借阅通用 `LibraryException` 输出 `借阅失败：`+message；不打印栈。清理添加图书/用户菜单中已不可达的旧 `else`。`showMainMenu()` 不声明受检异常，所有业务异常均在交互方法内捕获。
+- **`app.LibrarySystem`**：标题改为“简易图书馆管理系统实训4”；`pom.xml` 版本 `0.4.0-stage4`，无新增依赖。模型层与 `GenericContainer` 未改。
+- **不启用 `assert`**：JVM 默认关闭断言，不能作为可靠运行期校验；统一用显式参数检查与受检异常。指导书标为可选，不列入验收缺口。
+- **取舍**：删除受保护对象、非本人归还、管理员借阅等“状态不满足”的失败保留原有 `boolean` 约定与菜单提示，以减少对阶段 1–3 回归的破坏；异常用于需要解释原因的失败（找不到实体、空/重复输入、借阅规则拒绝）。
+
+### 8.3 测试与验证结果（2026-12-26）
+
+- `mvn -B clean test`：**148 tests, 0 failures, 0 errors, 0 skipped，BUILD SUCCESS**；`mvn -B clean verify` BUILD SUCCESS，生成 `target/library-0.4.0-stage4.jar` **46,685 字节**。
+- 分布：`app.LibrarySystemTest` 2、`architecture.LayeringTest` 4、`exception.ExceptionContractTest` 4、`manager.BookManagerTest` 15、`manager.UserManagerTest` 15、`model.*` 56、`service.LibraryServiceTest` 14、`ui.MenuTest` 33、`util.GenericContainerTest` 5，合计 148（阶段 3 基线 143，净增 5）。
+- 新增 `exception.ExceptionContractTest` 4 个：异常层次与受检属性、图书异常消息含编号、用户异常消息含编号与上限、基类引用捕获子类；`BookManagerTest` 新增 1 个异常路径/状态不变测试；其余管理类/业务层/菜单测试改造为异常断言（含达到上限提示、重复添加提示、不存在对象提示、失败不改变状态）。
+- 三组脚本化 JAR 演示（`_work/demos/stage4-*-input.txt`/`-output.txt`/`-error.txt`）均 exit 0、stderr 为空、输出无 `Exception`/栈帧：
+  - 学生异常：`S001` 借 `B999`→`借阅失败：未找到该图书！`；借 `B004`→`借阅失败：该图书当前不可借阅，或您不满足借阅条件！`；借 `B001`/`B002`/`B003`/`B006`/`B007` 成功；再借 `B008`→`借阅失败：您已达到借阅上限，无法继续借阅！`；归还 `B999`→`归还失败：未找到该图书！`；
+  - 管理员异常：`L001` 添加 `B001`→`添加失败：图书编号已存在：B001`；删除 `B999`→`删除失败：未找到该图书！`；删除已借出 `B001`→`删除失败：该图书当前已借出或不可删除，请先归还！`；添加 `S001`→`添加失败：用户编号已存在：S001`；删除 `S999`→`删除失败：未找到该用户！`；删除仍有借阅的 `S001`→`删除失败：该用户仍有未归还的图书，无法删除！`；
+  - 输入错误：`abc`→`请输入有效的数字:` 后重试；`9`→`无效的选择，请重新输入！`；`X999`→`登录失败：未找到该用户！`；空串/空白→`登录失败：用户ID不能为空！`；正常退出。
+
+### 8.4 文档与交付状态
+
+- 重写 `README.md` 为阶段 4 版本（`0.4.0-stage4`、148 测试、46,685 字节 JAR、异常体系与轻量三层、演示与测试分布）；新增 `docs/阶段4设计说明.md`；`docs/项目开发计划.md` 升为 v1.5，阶段 4 更新为已完成 WBS/验收；重写 `docs/planning/task_plan.md`，更新本文件与 `docs/planning/progress.md`。
+- Git 交付：代码与测试提交 `c324a42`；文档单独提交（即 `stage4-exceptions` 标签所指提交）；`main` 与附注标签已推送，`git ls-remote` 核验远端一致，详见 `progress.md`。

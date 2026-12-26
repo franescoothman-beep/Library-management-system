@@ -10,9 +10,9 @@
 
 ## 当前阶段
 
-**实训 3：集合优化与泛型应用** —— ✅ 已完成（2026-12-20，版本 `0.3.0-stage3`，里程碑 `stage3-collections`，143 个测试通过）；下一步等待用户提供《实训4.doc》后开展异常处理与系统健壮性。
+**实训 4：异常处理与系统健壮性** —— ✅ 已完成（2026-12-26，版本 `0.4.0-stage4`，里程碑 `stage4-exceptions`，148 个测试通过）；下一步等待用户提供《实训5.doc》后开展多线程与并发处理。
 
-> 阶段 3 任务书要求使用集合与泛型优化数据管理。最终架构保持轻量三层：`app/ui → service.LibraryService → manager.BookManager/UserManager → model`。数据层由固定数组升级为 `List` 主数据源 + `Map` 编号索引 + 自定义 `GenericContainer<T>`；`TreeSet` 作为可选排序去重演示接入管理员菜单。没有提前实现续借、借阅历史、持久化、异常体系或并发。
+> 阶段 4 任务书要求建立自定义异常体系并保证系统健壮性。最终架构保持轻量三层：`app/ui → service.LibraryService → manager.BookManager/UserManager → model`，并新增 `exception` 包（5 个受检异常）。数据层由固定数组升级为 `List` 主数据源 + `Map` 编号索引 + 自定义 `GenericContainer<T>`；`TreeSet` 作为可选排序去重演示接入管理员菜单。没有提前实现续借、借阅历史、持久化、日志框架或并发。
 
 ## 阶段清单
 
@@ -20,7 +20,7 @@
 - [x] 阶段 1：项目基础框架搭建（`model` 层：LibraryItem / Book / User 体系 / 接口 / 枚举 / 规则 / 测试 / 演示 / 文档；56 个测试）
 - [x] 阶段 2：数据存储实现（数组与字符串：`BookManager`、`UserManager`、`LibraryService`、`Menu`、`LibrarySystem`；轻量三层；134 个测试通过）
 - [x] 阶段 3：集合优化与泛型应用（`List`/`Map`/`TreeSet`、`GenericContainer<T>`、Stream 查询统计；143 个测试通过）
-- [ ] 阶段 4：异常处理与系统健壮性（按后续《实训4》指导书执行）
+- [x] 阶段 4：异常处理与系统健壮性（5 个自定义受检异常、数据层/业务层异常契约、表现层中文提示；148 个测试通过）
 - [ ] 阶段 5：多线程与并发处理（按后续《实训5》指导书执行）
 - [ ] 阶段 6：系统整合、界面优化与项目报告撰写（按后续《实训6》指导书执行；Word 报告、5–8 分钟 MP4、`v1.0.0`）
 
@@ -53,6 +53,18 @@
 - [x] 3-10 文档：重写 README，新增 `docs/阶段3设计说明.md`，更新 `docs/项目开发计划.md`（v1.4）、`findings.md`、`progress.md` 与本文件
 - [x] 3-11 Git 交付：审查改动后代码与测试提交 `9896c7b`、文档单独提交；推送 `main`、创建并推送附注标签 `stage3-collections`、用 `git ls-remote` 核验远端一致
 
+## 实训 4 子任务（按《实训4.doc》完成，2026-12-26）
+
+- [x] 4-1 完整提取《实训4.doc》正文、表格与示例代码，核对 4 个具体异常类名/构造器、数据层 throws 契约、Menu 全调用点捕获与不打印堆栈、`assert` 为可选
+- [x] 4-2 新增 `exception` 包：`LibraryException(String message)` 受检根类；`BookNotFoundException(String bookId)` 消息“未找到图书，图书ID：…”，`UserNotFoundException(String userId)` 消息“未找到用户，用户ID：…”，`BookNotAvailableException(String bookId)` 消息“图书不可借阅，图书ID：…”，`BorrowLimitExceededException(String userId, int limit)` 消息“用户 … 已达到借阅上限 … 本”
+- [x] 4-3 重写 `manager.BookManager` 异常契约：`addBook` 空/重复抛 `LibraryException`；`findBookById` 未找到（含 null）抛 `BookNotFoundException`；`deleteBook` 未找到抛异常、已借出返回 `false`；`borrowBook` 未找到/不可借或管理员/达上限分别抛对应异常，用户 null 返回 `false`；`returnBook` 未找到抛异常、未借出返回 `false`；异常路径不修改 List/Map/GenericContainer
+- [x] 4-4 重写 `manager.UserManager` 异常契约：`addUser` 空/重复抛 `LibraryException`；`findUserById`/`deleteUser`/`updateUser` 未找到抛 `UserNotFoundException`；删除仍有借阅返回 `false`；空白姓名返回 `false` 且不改名
+- [x] 4-5 迁移 `service.LibraryService`、`ui.Menu`、`app.LibrarySystem`：业务层声明并传递异常，`login` 捕获 `UserNotFoundException` 返回 `null`；Menu 在借阅/归还/添加/删除/登录等入口捕获并显示中文提示（常见异常友好短句，通用异常拼接 message），不打印堆栈；删除旧不可达 else；标题更新“实训4”
+- [x] 4-6 测试适配与扩充：`ExceptionContractTest` 新增 4 个；`BookManagerTest` 14→15（新增异常路径/状态不变测试）；`UserManagerTest` 15、`LibraryServiceTest` 14、`MenuTest` 33、`LibrarySystemTest` 2 改造异常断言；model 56、Layering 4、GenericContainer 5 回归；共 **148 个**通过
+- [x] 4-7 构建与演示：`mvn -B clean verify` BUILD SUCCESS，`target/library-0.4.0-stage4.jar` 46,685 字节；学生异常、管理员异常、输入错误三组 JAR 演示 exit 0、stderr 为空、无异常栈；证据在 `_work/demos/`
+- [x] 4-8 文档：重写 README，新增 `docs/阶段4设计说明.md`，更新 `docs/项目开发计划.md`（v1.5）、`findings.md`、`progress.md` 与本文件
+- [x] 4-9 Git 交付：审查改动，代码/测试提交 `c324a42`，文档单独提交；推送 `main`，创建并推送附注标签 `stage4-exceptions`，用 `git ls-remote` 核验远端 `main` 与标签解引用后的提交一致
+
 ## 关键决策
 
 - 仓库位于 `Library-management-system/`；`main` 始终可运行，每阶段完成后推送并打标签。
@@ -64,7 +76,11 @@
 - **阶段 3 严格按《实训3.doc》**：`BookManager`/`UserManager` 以 `List` 为主数据源、`Map` 为编号索引、`GenericContainer<T>` 为可选泛型容器；不再有固定容量与数组计数；保留轻量三层，不引入 Spring/Repository/数据库。
 - 集合字段全部 `private final`；`List`/`Map`/`GenericContainer` 保存同一批对象引用，增删同步维护；查询返回新 `List`，不暴露内部集合。
 - `TreeSet` 只用于演示排序去重：`Comparator.comparing(User::getName)`，同名会被视为重复；不替换主列表、不改变原顺序。
-- 阶段 3 不提前加锁/自定义异常体系/持久化/续借/借阅历史，留待后续指导书。
+- **阶段 4 严格按《实训4.doc》**：5 个自定义受检异常，根类 `LibraryException extends Exception`；数据层/业务层用 `throws` 声明；表现层集中捕获并给出中文提示，不打印栈；不引入日志框架/错误码枚举/全局处理器。
+- 异常用于“需要原因的失败”：找不到实体、空对象/重复编号、借阅规则拒绝；状态型失败（删除受保护对象、非本人归还、管理员借阅等）保留 `boolean` 约定以兼容阶段 1–3。
+- `login` 是唯一把 `UserNotFoundException` 转为 `null` 的业务方法，保持“登录失败：未找到该用户！”的既有交互；其他操作异常均向上传递到 Menu 提示。
+- `assert` 可选未启用：JVM 默认关闭断言，不能作为可靠运行期校验；统一用显式参数检查与异常。
+- 阶段 4 不提前加锁/持久化/续借/借阅历史/日志框架，留待后续指导书。
 
 ## 遇到的错误与纠正
 
@@ -81,9 +97,12 @@
 | 阶段 1 的 Word COM 转换/中文路径处理问题 | 使用 python-docx 解析已转换 docx；阶段 2/3 用 Word COM 提取 `.doc` 文本到 `_work/` |
 | 系统 PATH 无 `mvn` | 使用 `C:\Users\Oct-2\.m2\wrapper\dists\apache-maven-3.9.16-bin\5grr65jo27hi51sujmtcldfovl\apache-maven-3.9.16\bin\mvn.cmd`；日志写入 `_work/` 并检查退出码 |
 | 阶段 2 推送时本地代理无监听导致超时 | 重新启动 Clash Verge 恢复 `127.0.0.1:7897` 代理后推送并核验成功 |
+| 阶段 4 指导书示例仍含旧数组版容量/计数残留（如 `MAX_USERSuserCount`） | 以阶段 3 的集合实现为准，不照抄示例错误；按任务书要求实现异常类与契约，保留集合/泛型设计 |
+| 阶段 4 测试改造涉及受检异常 | 为受影响测试方法补 `throws Exception`，编译通过；`LayeringTest` 无需改动已撤销其 throws 变更 |
+| PowerShell 中 `rg` 命令不存在 | 改用内置 `grep` 工具或 PowerShell `Select-String`，不影响代码与测试 |
 
 ## 后续阶段待办（滚动更新）
 
 - 每个阶段开始前：先完整提取对应指导书并逐条列出验收点，再更新本计划、`findings.md` 与 `progress.md`，不要凭阶段名称推测内容。
-- 阶段 4：等待《实训4.doc》，按指导书开展异常处理与系统健壮性；本阶段 143 个测试作为回归基线。
-- 阶段 5：多线程与并发处理；阶段 6：整合、界面优化、Word 报告、5–8 分钟 MP4、`v1.0.0` 与 ZIP 发布。
+- 阶段 5：等待《实训5.doc》，按指导书开展多线程与并发处理；本阶段 **148 个测试**作为回归基线。
+- 阶段 6：整合、界面优化、Word 报告、5–8 分钟 MP4、`v1.0.0` 与 ZIP 发布。
