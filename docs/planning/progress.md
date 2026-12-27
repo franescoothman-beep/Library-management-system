@@ -110,3 +110,19 @@
 
 - **实训 6**：先读取用户上传的《实训6》指导书再执行综合实训与系统整合，不提前假设具体内容；本阶段 **155 个测试**作为回归基线。
 - **后续交付**：按指导书完成剩余阶段与报告；课程最终提交物另含 Word 课程设计报告与 5–8 分钟 MP4 演示视频（当前阶段未开始）。
+
+## 2026-12-27 · 阶段 6 最终整合自测、修复、报告与交付状态（16:50 更新）
+
+- **背景**：此前已完成首轮阶段 6 实现（181 个测试全绿、报告初稿 20 页），但继续按设计说明逐项对照源码时发现四处文档承诺未落地：学生/教师菜单缺少 `1. 浏览全部图书`；搜索空关键词直接返回未重输；修改仅编号处可取消且无效分类直接返回；空编号登录 WARN 与退出 SYSTEM 日志由 `Menu` 直接写，和“Menu 不直接写日志”矛盾。
+- **修复**：
+  - `ui.Menu`：普通用户菜单新增 `1. 浏览全部图书` 并路由到 `libraryService.displayAllBooks()`；搜索改为循环，空/全空白关键词提示“搜索失败：关键词不能为空，请重新输入！”后重输，`0` 取消，提示改为“编号/书名/作者/ISBN/分类，0 取消”；修改在书名/作者/ISBN/分类任一步 `0` 取消且不保存，分类非数字或越界循环提示“分类编号无效，请重新输入（0 取消，直接回车保留原分类）！”直至有效、回车保留或 `0` 取消；移除 `SystemLogger` 导入，空编号登录调用 `libraryService.login(id)` 由业务层记 WARN，删除用户先调 `libraryService.deleteUser(id, currentUser)` 再按结果提示。
+  - `service.LibraryService.deleteUser`：删除当前操作人时记录 `WARN USER_DELETE`（不能删除当前登录的管理员账户，含用户ID）并返回 false。
+  - `app.LibrarySystem.start()`：在 `menu.showMainMenu()` 返回后记录 `INFO SYSTEM 退出图书馆管理系统`；每次 `start()` 恰好一条启动与一条退出。
+- **测试新增/调整**：`BookManagerStage6Test` 6→7（日志不可写时借阅/归还仍成功、历史完整）；`MenuStage6Test` 5→10（学生/教师浏览全部、空关键词重输至命中/取消、四步取消不改数据、无效分类重试后保存、界面不直接写日志）；`LibrarySystemTest` 2→3（入口启动/退出日志与日志不可写仍可运行）；总计 155→**188**（净增 33）。首轮新测试曾出现 3 个失败：旧测试输入顺序把“0”当成空搜索后的下一个菜单项（已按新语义调整输入）；退出日志断言误留在 Menu 测试（已移入口测试）；删除自身 WARN 未出现是因为 Menu 原先提前 return（已改为统一调用业务层）。修正后全绿。
+- **最终构建**：`mvn -B clean verify` → **188 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS**；`target/library-0.6.0-stage6.jar` **64,967 字节**（`_work/stage6-fix-verify.log`，Finished 15:54:49，Total time 7.105 s）。测试日志隔离在 `target/test-logs/library.log`，新测试用 `@TempDir`。
+- **最终真实演示**（`_work/demos/stage6-*`，被忽略）：guest exit 0/stderr 0 B/日志 21 行；admin 0/0/26 行；invalid 0/0/18 行；新增 ui 0/0/22 行（学生浏览 9 本、空关键词提示后重输命中、管理员 B001 在作者步骤 0 取消不改数据、B006 只改书名并在分类无效 9 重试 3 后保存为小说类、删除 B999 提示未找到）。四组日志各仅一条启动与一条退出；取消/无效分类不写 `BOOK_UPDATE`。`_work/run_stage6_demos.ps1` 保存复现函数（脚本执行策略可能拦截，可粘贴函数体运行）。
+- **并发回归**：最终 JAR 上重跑 `thread.ThreadSafetyComparison` 3 次，均 exit 0、stderr 0 字节；每次不安全组 3 人成功、安全组 1 人成功（`_work/demos/stage6-comparison-run{1,2,3}-*`）。
+- **报告**：`make_assets.py` 类协作图按源码修正（LibrarySystem 字段、Menu 成员、BookManager/Service 签名、UserManager 方法、SystemLogger getter）；`make_assets.py` 主程序改调 `make_flow.make_flow()`；`make_report.py` 修正 Menu/LibrarySystem 字段、maven-jar-plugin、删除图书无需确认、日志职责、修改日志触发条件、测试表/分布（39/46/合计 188）、64,967 字节、四组演示、新增 7 测试说明并增加“交付状态说明”。生成 `docs/课程设计报告.docx` 1,642,530 字节；office-kit `document_convert` 导出 `docs/课程设计报告.pdf` **22 页**、1,735,389 字节（SHA-256 前 12 位 `3037f7740455`）；PDF 文本核验含 188、64,967、净增 33、22 页、四组退出码 0、交付状态说明，不含旧值 181/64,765/Maven Shade/模板说明/填写占位；抽查第 6、7、15、16、19、20 页渲染正常。Word COM 导出曾挂起，已终止本次 WINWORD 并改用 office-kit。
+- **文档**：新增 `docs/答辩常见问题.md`（29 问）；更新 `README.md`、`docs/阶段6设计说明.md`、`docs/项目开发计划.md`（v1.8）、`docs/planning/task_plan.md`、`docs/planning/findings.md` 第 10.5 节与本文件，统一为 188 测试、64,967 字节、四组真实演示、最终菜单与日志行为，并如实标注视频暂停状态。
+- **演示视频**：用户明确要求先暂停视频、先完成其他内容、等确认后再做。`_work/video` 仅有分镜、截图渲染、讲解稿与草稿配音等被忽略的中间素材，**未合成最终 MP4、未写入 `docs/演示视频/`、未提交**；README/报告/计划/FAQ 已注明“演示视频按用户要求暂停，待确认后再继续”。
+- **最终复验与本地提交**：收尾时再次执行 `mvn -B clean verify`（`_work/stage6-final-verify.log`，Finished 2026-12-27T16:55:14+08:00，Total time 7.707 s）：**188 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS**；重新生成的 `target/library-0.6.0-stage6.jar` 64,967 字节，SHA-256 `740C7AAF701615A42D11E57D99F558486606A2A5DAA979E9D8724E58C80129B0`。`git diff --check` 通过；代码/测试与文档、报告、素材分别在本地提交（哈希见最终交付总结；`git log --oneline -3` 可查）。此前 `git ls-remote origin` 因当前环境配置代理 `127.0.0.1:7897` 无监听而失败；本地提交后再次 `git push origin main` 仍失败（退出码 128，最新报错为 `schannel: AcquireCredentialsHandle failed: SEC_E_NO_CREDENTIALS`），`git ls-remote` 同样失败，远端 `main` 仍停留在阶段 5 文档提交 `aeea32c`，本地 `main` 领先 2 个提交（`git status` 显示 `ahead 2`、工作树干净），推送待网络/代理恢复重试；`stage6-final`、`v1.0.0` 标签暂缓到用户确认视频与最终定版后创建推送。阶段 6 代码、测试、报告与文档已收尾，下一步仅剩演示视频（待用户确认）、推送/标签与最终答复。

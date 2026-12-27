@@ -309,3 +309,57 @@
 - 不安全的“成功”只代表演示写入，不写借阅日期；真实借阅记录完整性由安全路径验证。测试同时检查人数与记录，避免仅凭控制台文本误判。
 - PowerShell 5.1 不支持 `ProcessStartInfo.ArgumentList`/`StandardInputEncoding`，用 `.Arguments` 与 `.StandardInput.BaseStream`；中文输出重定向需同时设置文件编码与 Java stdout/stderr 为 UTF-8，否则日志乱码。PS5 也不支持 `u{...}` 转义。
 - 交付：阶段 5 代码与测试提交 `33004c4`，文档单独提交为 `stage5-concurrency` 标签目标；`main` 与标签已推送并经 `git ls-remote` 核验，详见 `progress.md`。
+
+## 10. 阶段 6 · 实训6：系统整合、界面优化与项目报告
+
+### 10.1 指导书核对（先读要求，再定范围）
+
+- 用户上传 `实训6.doc` 要求按阶段执行。Word COM 提取到 `_work/stage6_guide.txt`，逐条核对：
+  - **任务 1**：整合前 5 次实训模块，修复 bug 和兼容问题，添加系统日志记录关键操作。
+  - **任务 2（选做）**：图书搜索、信息修改、借阅历史。
+  - **任务 3**：录制约 5 分钟演示视频、整理常见问题答疑、按模板完善课程设计报告。
+  - **验收**：系统完整运行、源码、PDF 报告、完整演示视频。
+- 阶段 6 指导书**未要求**密码/加盐哈希、续借、罚款缴纳菜单、文件或数据库持久化；这些是总体设想中的愿景，不作为阶段 6 验收项，也不虚报完成。阶段 2 曾因提前实现 JSON 持久化返工，本阶段坚持按当阶段指导书。
+- 报告模板：`课程设计报告模板.docx`，77 段落、11 表格、2 节；封面《面向对象课程设计》结课报告；使用说明页要求定稿删除；正文 5 章：1 项目概述、2 需求与系统设计、3 核心功能实现、4 测试与运行结果、5 总结与心得体会。提交材料为完整源码（ZIP 或 Git）、Word 报告、5–8 分钟 MP4。
+
+### 10.2 关键设计决策
+
+- **日志位置与格式**：新增 `util.SystemLogger`，默认 `logs/library.log`（`-Dlibrary.log.file` 或 `setLogFile` 覆盖），格式 `yyyy-MM-dd HH:mm:ss.SSS | 级别 | 动作 | 消息`，UTF-8 追加。动作/消息中 CR/LF 替换为空格。`synchronized (WRITE_LOCK)` 保护写入，先建父目录；`IOException | RuntimeException` 被捕获并向 `System.err` 打印 `日志写入失败：…`，不抛异常、不打印堆栈，业务不受影响。
+- **日志放业务层**：`LibraryService` 记录 `LOGIN/LOGOUT`（登录失败为 WARN 后返回 null），`BookManager` 记录 `BORROW/RETURN/BOOK_ADD/BOOK_UPDATE/BOOK_DELETE`，`UserManager` 记录 `USER_ADD/USER_UPDATE/USER_DELETE`，`LibrarySystem`/`Menu` 退出记录 `SYSTEM` 启动/退出。`Menu` 不直接写日志，避免表现层承担审计职责。
+- **测试日志隔离**：`pom.xml` 的 surefire 配置 `library.log.file=${project.build.directory}/test-logs/library.log`；阶段 6 新测试用 `@TempDir` 与 `@AfterEach` 恢复默认路径/启用状态，避免测试互相污染或写入仓库 `logs/`。无新增运行期依赖，仅 JUnit 5（test）。
+- **图书搜索**：`BookManager.searchBooks(String keyword)` 用 Stream 对编号、书名、作者、ISBN、分类中文名做包含匹配，忽略大小写；`null`/空白返回空列表，不抛异常；保留馆藏顺序。访客、学生、教师、管理员菜单均提供搜索入口，`0` 取消，空关键词提示后重试，无结果显示“未找到匹配的图书”。
+- **图书修改**：`BookManager.updateBook(String bookId, String title, String author, String isbn, BookCategory category)` 先按编号查（不存在抛 `BookNotFoundException`）；书名为空/空白直接返回 `false` 且不改字段；作者/ISBN 为 `null` 视作空串；分类为 `null` 保留原分类；不修改编号、借阅状态、借阅人、日期。成功/失败均写 `BOOK_UPDATE`。管理员子菜单新增“修改图书信息”，回车保留原值，`0` 取消，无效分类重试。
+- **借阅历史**：新增 `model.BorrowRecord`（`recordId`、`bookId`、`bookTitle`、`userId`、`userName`、`borrowDate`、`dueDate`、`returnDate`）。构造校验编号/非空字段/日期；日期入参与 getter 防御性拷贝；`markReturned(Date)` 只可调用一次，重复抛 `IllegalStateException`；`getStatus()` 返回“借阅中（已逾期）/借阅中/已归还/逾期归还”。书名、姓名为借阅时快照，之后改名/删除用户不影响历史。
+- **历史维护与查询**：`BookManager` 借出成功后追加 `BorrowRecord`；归还成功后倒序查找同一图书最近未归还记录并 `markReturned(returnTime)`；`getBorrowHistory()` 返回记录编号倒序的新列表；`getBorrowHistoryByUser(String)` 按用户过滤；`LibraryService` 新增 `logout(User)`、`searchBooks`、`getAllBorrowHistory`、`getBorrowHistoryByUser`、`updateBook`、`formatBorrowRecord`，借阅/归还/登录增加日志，原有权限与异常契约保持。学生/教师菜单看“我的借阅历史”，管理员看“全部借阅历史”。
+- **系统整合**：`app.LibrarySystem` 欢迎标题改“实训6”，启动/退出写 `SYSTEM` 日志；`pom.xml` 升 `0.6.0-stage6`。`LayeringTest` 仍验证 `ui` 不导入 `manager`、`service` 仅两个管理类字段；`SystemLogger`/`BorrowRecord` 为 `util`/`model` 内横切/领域类型，不改变分层方向。
+
+### 10.3 测试与验证结果
+
+- 新增 `SystemLoggerTest` 5 个（格式与建目录、追加两行、CR/LF 脱敏、禁用与 null 参数、路径为目录时写入失败降级且业务不受影响）；`BorrowRecordTest` 4 个（日期/快照防御副本、构造校验、只归还一次、状态文本）；`BookManagerStage6Test` 6 个（搜索、修改、已借出书修改不改状态、历史倒序与用户过滤、历史快照、日志事件）；`UserManagerStage6Test` 2 个（增改删日志、删除仍有借阅用户失败 WARN）；`LibraryServiceStage6Test` 4 个（登录登出日志、委托、借还失败日志、空历史/null 登出）；`MenuStage6Test` 5 个（访客搜索、空历史、学生借阅→历史→归还、管理员修改/全部历史/搜索、取消与输入校验）。`LibrarySystemTest` 2 个更新标题“实训6”并检查搜索入口。
+- 全量：`mvn -B clean verify` → **181 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS**（阶段 5 基线 155，净增 26）；`target/library-0.6.0-stage6.jar` **64,765 字节**。
+- 过程中修正：① 修改标题后旧 `LibrarySystemTest` 仍断言“实训5”失败，已更新；② `LibraryServiceStage6Test` 把 B001 改为参考书后学生借阅失败，是测试数据违反领域规则，已改回教材并保留断言；③ `MenuStage6Test` 把管理员姓名误写为“李老师”（实际为“管理员”），已修正。
+- 真实演示（JDK 21，UTF-8 参数，独立 JVM）：`_work/demos/stage6-{guest,admin,invalid}-{input,output,error}.txt`，三组 exit 0、stderr 0 字节。guest 覆盖搜索（java→2 本、设计模式→1 本）、借阅成功、查看“借阅中”历史、归还成功、历史“已归还”、按作者搜索；admin 覆盖修改 B001、搜索、添加/删除用户 S010、删除仍有借阅的 S001 失败提示、全部历史；invalid 覆盖 `abc`/`9` 重试、不存在用户 X999、空搜索取消。
+- 日志：`_work/demos/logs/stage6-{guest,admin,invalid}.log`；guest 21 行、admin 26 行、invalid 18 行，含 `SYSTEM/LOGIN/LOGOUT/BORROW/RETURN/BOOK_UPDATE/USER_ADD/USER_DELETE` 与 `WARN USER_DELETE 删除用户失败：用户仍有未归还图书，用户ID=S001，未归还数量=1`、`WARN LOGIN 登录失败：用户不存在，用户ID=X999` 等。
+
+### 10.4 经验与边界
+
+- **先核对指导书再扩展**：阶段 6 的“项目总体设计”只是愿景；具体任务才决定验收。密码、续借、持久化未在本阶段指导书任务中，明确列为边界/后续改进。
+- **日志不能改变业务**：日志写失败必须降级；测试用“日志路径是目录”触发失败并验证借阅仍成功。默认日志路径为共享文件，必须做测试隔离。
+- **测试数据必须满足领域规则**：把 B001 改为参考书后学生借阅失败不是产品 bug；应理解规则再改夹具。管理员姓名以 `Librarian` 构造为准。
+- **历史是内存快照**：阶段 3 已取消文件持久化，历史重启清空；快照保证改名/删除用户后可读，但不提供跨进程审计存储。
+- **交付边界**：无密码/加盐哈希、无续借、无罚款缴纳菜单、无持久化、无日志滚动/归档、无通用并发容器；并发仍是独立教学对比入口（阶段 5），主控制台按单线程使用。
+
+### 10.5 最终集成自测、修复与交付口径（2026-12-27 16:50 更新）
+
+- **前一轮状态**：此前 181 个测试全绿、报告初稿 20 页；继续对照设计说明逐项核对界面与源码时，发现四处“文档承诺与行为不一致”，说明仅凭旧测试通过不足以证明集成完整。
+- **修复 1：学生/教师缺少浏览入口**。`Menu.showNormalUserMenu()` 与 `handleNormalUserChoice()` 原先没有 `1. 浏览全部图书`，与 README、设计说明和报告需求不一致。现补 `1` 路由到 `libraryService.displayAllBooks()`，新增 `MenuStage6Test.normalUserCanBrowseAllBooks` 验证教师可见全部 9 本、仍可搜索、无管理员菜单；未改阶段 2–5 原有编号（2 借阅、3 归还、4 我的借阅、5 搜索、6 我的历史、0 登出），旧 `MenuTest` 33 个继续通过。
+- **修复 2：空关键词未重输**。原 `searchBooksMenu` 遇空串直接打印失败并返回；现用循环在空/全空白关键词时提示“搜索失败：关键词不能为空，请重新输入！”并继续读取，输入 `0` 取消、有效关键词才查询。提示改为“请输入搜索关键词（编号/书名/作者/ISBN/分类，0 取消）: ”，覆盖实际五字段。`guestCanSearchBooks`、`studentSeesNewOptionsAndSearches` 与 `blankSearchKeywordPromptsAgainUntilValidOrCancelled` 断言新行为。
+- **修复 3：修改流程的取消与分类重试**。原 `updateBookMenu` 只在编号处支持 `0`，且无效分类直接返回；现书名/作者/ISBN/分类任一步 `0` 取消且不调用 `updateBook`，分类编号非数字或不在 1–4 时循环提示“修改失败：分类编号无效，请重新输入（0 取消，直接回车保留原分类）！”，有效输入一次保存。`updateCancelAtEveryStepLeavesBookUnchanged` 验证四步取消后字段完全不变；`updateInvalidCategoryPromptsAgainAndThenSaves` 验证 `abc`、`9` 两次提示后输入 `3` 保存为小说类；原 `librarianUpdateValidationPaths` 聚焦取消/空编号/未知书。
+- **修复 4：日志职责交叉**。原 `Menu.userLogin` 空编号直接写 WARN、`Menu.deleteUserMenu` 自判当前账户但不记日志、`Menu` 的退出选项写 `SYSTEM` 退出日志，而 `LibrarySystem.start()` 不记退出。现 `Menu` 移除 `SystemLogger` 导入：空编号仍调用 `libraryService.login(id)` 由业务层记 WARN 并返回 null；`deleteUserMenu` 先调用 `libraryService.deleteUser(id, currentUser)`，仅根据结果提示，`LibraryService.deleteUser` 对删除当前操作人记 `WARN USER_DELETE` 并返回 false；`LibrarySystem.start()` 在 `menu.showMainMenu()` 返回后记 `INFO SYSTEM 退出图书馆管理系统`。`logsComeFromServiceAndEntryNotFromMenu` 验证空编号与删除自身日志及 Menu 不写退出日志；`LibrarySystemTest.startLogsSystemLifecycleAndSurvivesUnwritableLog` 验证每次 `start()` 恰一条启动与一条退出、启动在前，日志不可写仍能运行且 stderr 只有简短提示。
+- **新增日志失败对业务无影响的集成级测试**：`BookManagerStage6Test.loggingFailureDoesNotBreakBorrowBusiness` 把日志路径设在普通文件之下，借阅与归还仍返回 true、图书恢复在馆、用户计数 0、历史 1 条已归还，stderr 仅含“日志写入失败：”而无 Exception。这样 `SystemLoggerTest`（工具层）、`BookManagerStage6Test`（业务层借还）、`LibrarySystemTest`（入口启动）三处验证失败降级。
+- **测试与构建最终值**：测试总数 155 → **188**（净增 33）：`SystemLoggerTest` 5、`BorrowRecordTest` 4、`BookManagerStage6Test` 7、`UserManagerStage6Test` 2、`LibraryServiceStage6Test` 4、`MenuStage6Test` 10、`LibrarySystemTest` 3（新增 1）；其余阶段 1–5 测试数量不变。`mvn -B clean verify`：**188 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS**（`_work/stage6-fix-verify.log`，Total time 7.105 s，Finished at 2026-12-27T15:54:49+08:00）；`target/library-0.6.0-stage6.jar` **64,967 字节**。收尾时 16:55:14 再次 `mvn -B clean verify` 复验，仍为 188 tests 全绿、JAR 64,967 字节（`_work/stage6-final-verify.log`，SHA-256 `740C7AAF701615A42D11E57D99F558486606A2A5DAA979E9D8724E58C80129B0`）。
+- **真实 JAR 演示最终值**（`_work/demos/stage6-*`，被忽略）：guest exit 0/stderr 0/输出 4711 B/日志 21 行；admin 0/0/5661 B/26 行；invalid 0/0/1042 B/18 行；新增 `ui` 0/0/4941 B/22 行。`ui` 流程：学生 `S001` 选 1 浏览 9 本 → 选 5 输入空关键词看到重输提示 → 输入“设计模式”命中 B005；管理员 `L001` 修改 B001 在作者步骤 `0` 取消，日志无对应 `BOOK_UPDATE`；修改 B006 只改书名为“三体（典藏版）”、其余回车保留，分类先输入 `9` 无效再输入 `3` 成功，日志只有一条 `BOOK_UPDATE` 记录新书名与小说类；删除 B999 提示未找到。四组日志各恰有一条 `SYSTEM` 启动与一条退出。最终 JAR 上并发对比入口 `stage6-comparison-run{1,2,3}` 均 exit 0、stderr 0 字节，每次不安全组 3 人成功、安全组 1 人成功。
+- **报告修正与重新生成**：修正 `make_assets.py` 类协作图成员与源码不一致（`LibrarySystem` 实际字段只有 `libraryService/menu`；`Menu` 字段是 `scanner/libraryService/currentUser`、方法名为 `showMainMenu/userLogin/showLibrarianMenu/showNormalUserMenu` 等；`BookManager.borrowBook/returnBook` 第二参类型、Service 返回 `List<BorrowRecord>`、删除 `getSystemStatistics`、补 `displaySystemStatistics`、`demonstrateTreeSet`、`nextRecordId`、`getLogFile` 等）；`make_assets.py` 主程序改调修正后的 `make_flow.make_flow()`；报告正文修正 `Menu` 方法/字段、`LibrarySystem` 字段、“Maven Shade”误写为实际 `maven-jar-plugin`、删除不实的“输入图书编号并确认”、日志职责与修改日志触发条件，更新测试表、测试分布（数据管理 39、表现层与入口 46、合计 188）、JAR 64,967 字节、四组演示与 7 个新增测试说明，并加“交付状态说明”注明视频待确认。
+- **报告最终产物**：`docs/课程设计报告.docx` 1,642,530 字节（126 段落、12 表、11 内嵌图、2 节）；用 office-kit `document_convert` 导出 PDF **22 页**，复制为 `docs/课程设计报告.pdf`（1,735,389 字节，SHA-256 前 12 位 `3037f7740455`）。核验 PDF 提取文本：`188 个测试`、`64,967`、`阶段 6 净增 33 个`、`22 页`、`四组退出码均为 0`、`交付状态说明` 均在；旧值 181、64,765、Maven Shade、模板使用说明、填写占位均不在正文。LibreOffice 渲染第 6、7、15、16、19、20 页抽查版式正常，无文字重叠截断。Word COM 导出曾挂起，已终止该次 WINWORD 进程并改用 office-kit 渲染成功。
+- **文档同步**：`README.md`、`docs/阶段6设计说明.md`、`docs/项目开发计划.md` 更新为 188/64,967、四组真实演示、最终菜单与日志行为；`docs/答辩常见问题.md` 新增 29 问；`task_plan.md` 重写；本文件与 `progress.md` 追加最终记录。旧阶段 1–5 的历史记录保留其当时数值，不回改历史。
+- **用户范围指示**：用户 16:38 左右明确要求“先暂停演示视频，先把除了演示视频的其他内容做了，最后等确认后再做视频”。`_work/video` 中只有分镜、幻灯片渲染、草稿配音等中间素材；未合成 MP4，未在 `docs/` 创建视频目录或文件；README/报告/计划/FAQ 均如实写明视频暂停待确认。最终视频制作、远端推送与 `stage6-final`/`v1.0.0` 标签待用户确认后再进行。
