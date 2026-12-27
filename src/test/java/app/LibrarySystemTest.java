@@ -37,7 +37,7 @@ class LibrarySystemTest {
     void startWithScriptedExit() throws Exception {
         String output = runWithInput("0\n", () -> new LibrarySystem().start());
         assertTrue(output.contains("===================================="));
-        assertTrue(output.contains("    简易图书馆管理系统实训4"));
+        assertTrue(output.contains("    简易图书馆管理系统实训5"));
         assertTrue(output.contains("系统初始化完成！"));
         assertTrue(output.contains("已加载 9 本图书"));
         assertTrue(output.contains("已加载 6 个用户"));
