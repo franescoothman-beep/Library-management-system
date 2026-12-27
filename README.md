@@ -19,7 +19,7 @@ app.LibrarySystem / ui.Menu  →  service.LibraryService  →  manager.BookManag
 | 3 | 集合优化与泛型应用：`List`/`Map`/`TreeSet`、`GenericContainer<T>`、泛型化查询与统计 | ✅ 已完成（`stage3-collections`） |
 | 4 | 异常处理与系统健壮性：自定义异常、统一契约、友好提示、异常路径测试 | ✅ 已完成（`stage4-exceptions`） |
 | 5 | 多线程与并发：`BorrowThread`、`SafeBorrowThread`、`synchronized(book)` 对比演示 | ✅ 已完成（`stage5-concurrency`） |
-| 6 | 系统整合、关键操作日志、搜索/修改/借阅历史、报告、答辩 FAQ | ✅ 代码与文档已完成；⏳ 演示视频待用户确认后制作 |
+| 6 | 系统整合、关键操作日志、搜索/修改/借阅历史、报告、答辩 FAQ | ✅ 代码与文档已完成并推送 `main`（`5390d47`）；⏳ 演示视频待用户确认后制作 |
 
 ## 阶段 6 交付概览
 
@@ -51,6 +51,7 @@ app.LibrarySystem / ui.Menu  →  service.LibraryService  →  manager.BookManag
 - 答辩常见问题：[`docs/答辩常见问题.md`](docs/答辩常见问题.md)
 - 阶段 6 详细设计：[`docs/阶段6设计说明.md`](docs/阶段6设计说明.md)
 - 演示视频：**按用户要求暂停**，尚未合成最终 MP4；`_work/video` 中只有分镜、截图渲染、讲解稿与草稿配音等中间素材（被 Git 忽略，不属于交付物），待用户确认后再继续制作。
+- Git：`main` 已推送 GitHub，最新远端提交为 `5390d47`（`docs(stage6): finalize report, FAQ and delivery records`）；`stage6-final`、`v1.0.0` 标签待演示视频确认并最终定版后创建。
 
 ### 5. 自动化验证
 
