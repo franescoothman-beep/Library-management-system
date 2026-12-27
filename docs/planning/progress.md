@@ -94,7 +94,19 @@
 - **文档**：重写 `README.md`（阶段 4、`0.4.0-stage4`、148 测试、46,685 字节 JAR、异常体系与演示证据）；新增 `docs/阶段4设计说明.md`；`docs/项目开发计划.md` 升为 v1.5（阶段 4 已完成 WBS/验收）；重写 `docs/planning/task_plan.md`，更新 `findings.md` 第 8 节与本文件。
 - **Git 交付**：`git diff --check` 通过；代码与测试提交 `c324a42 feat: implement stage 4 exception handling`；文档单独提交 `docs: document stage 4 exception handling`（即 `stage4-exceptions` 标签所指提交）；推送 `main` 并创建、推送 `stage4-exceptions` 附注标签，`git ls-remote` 核验远端 `main` 与标签解引用后的提交均为当前文档提交，工作树干净。最终回归 `mvn -B clean verify`：148 tests 全绿、JAR 46,685 字节（`_work/stage4-final-verify.log`）。
 
+## 2026-12-27 · 阶段 5 多线程与并发处理：实现、验证与交付
+
+- **依据**：用户上传《实训5.doc》并按阶段执行。Word COM 提取正文到 `_work/stage5_guide.txt`，清理控制字符后保存 `_work/stage5_guide_clean.txt`，核对要求：`BorrowThread`（继承 `Thread`，构造 `(String,Book,User)`，随机休眠，检查与修改分离，3 线程可同时成功）、`SafeBorrowThread`（同构造，`synchronized` 锁定共享 `Book` 实例，锁覆盖检查与修改，仅 1 个线程成功）、`ThreadSafetyComparison`（独立 `main`，两组各 3 线程，第一组全部结束后间隔 1 秒再启动第二组，输出问题说明/解决方案/差异结论）。
+- **实现范围**：新增 `src/main/java/thread/` 三个类，仅依赖 `model`；`BookManager`/`UserManager`/`LibraryService`/`Menu` 未改造成并发容器，主控制台仍按单线程使用。`pom.xml` 升 `0.5.0-stage5`；`app.LibrarySystem` 欢迎标题与 `app.LibrarySystemTest` 断言改“实训5”。
+- **`thread.BorrowThread`**：字段 `private final Book book; private final User user;`；`MAX_INITIAL_DELAY_MILLIS=100L`、`PROCESSING_DELAY_MILLIS=400L`；`run()` 用 `ThreadLocalRandom` 随机休眠 0–100 ms，输出 `<线程名> 开始借阅《书名》...`，若 `book.isAvailable()` 为真则休眠 400 ms，再 `user.borrowItem()`、`book.setAvailable(false)`、`book.setBorrowerId(user.getId())` 并输出成功；失败输出已借出或达到上限；**无锁、修改前不复查**。为稳定复现竞态，教学演示不调用会重新校验的 `Book.borrow`，不写借阅日期，不用于真实业务；中断时恢复中断标志并输出被中断。
+- **`thread.SafeBorrowThread`**：同一 `Book` 实例为锁；`synchronized (book) { if (book.isAvailable()) success = book.borrow(user, new Date()); else success = false; }`；输出在同步块外。成功时由 `Book.borrow` 完整更新借阅者、借出日期、应还日期、图书状态与用户借阅数；失败不改变状态。复用现有借阅规则，不复制上限/参考书/借期逻辑。
+- **`thread.ThreadSafetyComparison`**：独立 `main`；`THREAD_COUNT=3`、`GROUP_PAUSE_MILLIS=1000L`；`testUnsafeBorrow()` 与 `testSafeBorrow()` 各新建演示图书和 3 个 `Student`，逐个 `start()`/`join()`，统计实际 `borrowedCount>0` 的用户数；第一组结束后休眠 1000 ms；输出两组标题、成功人数、是否在馆、各用户借阅数/实际借阅者、问题说明、解决方案与最终对比结论。不安全演示书名“并发借阅演示图书（不安全）”，安全演示“并发借阅演示图书（安全）”。
+- **测试**：新增 `src/test/java/thread/ThreadSafetyTest.java` 7 个：线程类继承/构造/`run()` 契约、`ThreadSafetyComparison` 独立 `main`、不安全演示 3 线程成功人数≥2 且成功输出条数一致、安全演示恰好 1 人成功且借阅记录完整、已借出图书对两类线程都拒绝且状态不变、两个构造器拒绝空参数、对比入口输出包含标题/问题/方案/结论且人数正则匹配。首次 `mvn -B clean test` 为 155 个中 1 个失败（反射检查 `@Override`，该注解为 SOURCE retention 运行期不可见），删除该断言后全绿。最终 `mvn -B clean verify`：**155 tests, 0 failures, 0 errors, 0 skipped, BUILD SUCCESS**；`target/library-0.5.0-stage5.jar` **53,449 字节**（阶段 4 基线 148，净增 7）。
+- **演示**：独立入口 `java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp target/library-0.5.0-stage5.jar thread.ThreadSafetyComparison` 连续运行 3 次（全新 JVM）；全部 exit 0、stderr 0 字节；每次不安全成功人数 **3**、安全成功人数 **1**。run1 中三个不安全线程均输出成功；三个安全线程仅 `安全线程-1` 成功，其余失败；安全实际借阅者 `S-S1`，各用户数量 `S-S1=1, S-S2=0, S-S3=0`。日志：`_work/demos/stage5-comparison-run{1,2,3}-{output,error}.txt`（`_work` 被忽略）。
+- **文档**：`README.md` 更新为阶段 5（155 测试、53,449 字节、对比演示命令与 3 次结果、并发边界）；新增 `docs/阶段5设计说明.md`；`docs/项目开发计划.md` 升 v1.6，阶段 5 WBS/验收/进度表已完成；重写 `docs/planning/task_plan.md`，追加 `findings.md` 第 9 节并更新本文件。
+- **Git 交付**：最终 `mvn -B clean verify` 155 tests 全绿、JAR 53,449 字节（`_work/stage5-final-verify.log`），`git diff --check` 通过。代码与测试提交 `33004c4 feat: implement stage 5 multithreading and concurrency`；文档单独提交（即 `stage5-concurrency` 附注标签所指提交）。推送 `main`，创建并推送 `stage5-concurrency` 标签，`git ls-remote` 核验远端 `main` 与标签解引用后的提交均与本地最终文档提交一致，工作树干净。
+
 ## 下一步（待用户提供阶段指导书后开始）
 
-- **实训 5**：先读取《实训5.doc》再实施多线程与并发处理，不提前假设具体内容；本阶段 **148 个测试**作为回归基线。
-- **后续阶段**：按各自指导书执行并发、系统整合与报告；课程最终提交物另含 Word 课程设计报告与 5–8 分钟 MP4 演示视频（当前阶段未开始）。
+- **实训 6**：先读取用户上传的《实训6》指导书再执行综合实训与系统整合，不提前假设具体内容；本阶段 **155 个测试**作为回归基线。
+- **后续交付**：按指导书完成剩余阶段与报告；课程最终提交物另含 Word 课程设计报告与 5–8 分钟 MP4 演示视频（当前阶段未开始）。

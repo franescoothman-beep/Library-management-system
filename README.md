@@ -1,8 +1,8 @@
 # 简易图书馆管理系统（Library Management System）
 
-Java 课程实训项目，按实验指导书分阶段迭代。目前已完成 **阶段 1（面向对象基础与领域模型）**、**阶段 2（实训 2：数据存储实现）**、**阶段 3（实训 3：集合优化与泛型应用）** 和 **阶段 4（实训 4：异常处理与系统健壮性）**，当前版本为 `0.4.0-stage4`。
+Java 课程实训项目，按实验指导书分阶段迭代。目前已完成 **阶段 1（面向对象基础与领域模型）**、**阶段 2（实训 2：数据存储实现）**、**阶段 3（实训 3：集合优化与泛型应用）**、**阶段 4（实训 4：异常处理与系统健壮性）** 和 **阶段 5（实训 5：多线程与并发处理）**，当前版本为 `0.5.0-stage5`。
 
-阶段 4 按《实训4.doc》在轻量三层架构上补齐**自定义受检异常体系**：数据层与业务层在找不到对象、重复输入、借阅规则拒绝等失败场景抛出明确异常，表现层捕获并显示中文错误提示，不向用户暴露堆栈；同时保留原有 `boolean` 状态约定、阶段 3 的集合/泛型/编号索引与业务规则：
+阶段 5 按《实训5.doc》新增独立的多线程对比演示：`BorrowThread` 故意把“检查可借”和“修改状态”分开，3 个线程可同时宣布借阅成功；`SafeBorrowThread` 以共享 `Book` 实例为锁，在 `synchronized (book)` 内完成“检查 + 修改”，保证同一本图书只有一个线程借阅成功。`ThreadSafetyComparison` 作为独立入口依次运行两组测试并输出问题说明、解决方案与对比结论。原有轻量三层架构、异常体系、集合与业务规则保持不变：
 
 ```text
 app.LibrarySystem / ui.Menu  →  service.LibraryService  →  manager.BookManager / UserManager  →  model
@@ -20,20 +20,17 @@ app.LibrarySystem / ui.Menu  →  service.LibraryService  →  manager.BookManag
 | 2 | 数据存储实现：固定容量数组、字符串处理、控制台菜单、轻量三层 | ✅ 已完成（`stage2-storage`） |
 | 3 | 集合优化与泛型应用：`List`/`Map`/`TreeSet`、`GenericContainer<T>`、泛型化查询与统计 | ✅ 已完成（`stage3-collections`） |
 | 4 | 异常处理与系统健壮性：自定义异常、统一契约、友好提示、异常路径测试 | ✅ 已完成（`stage4-exceptions`） |
-| 5 | 多线程与并发 | ⏳ 计划中 |
+| 5 | 多线程与并发：`BorrowThread`、`SafeBorrowThread`、`synchronized(book)` 对比演示 | ✅ 已完成（`stage5-concurrency`） |
 | 6 | 综合实训与系统整合 | ⏳ 计划中 |
 
-## 阶段 4 功能概览
+## 阶段 5 功能概览
 
-- **统一异常根类**：`exception.LibraryException extends Exception`，提供 `LibraryException(String message)` 构造；属于受检异常，调用方必须显式处理。
-- **四个具体异常**：`BookNotFoundException(String bookId)`、`UserNotFoundException(String userId)`、`BookNotAvailableException(String bookId)`、`BorrowLimitExceededException(String userId, int limit)`，消息均保留关键编号或上限，便于定位和展示。
-- **数据层异常契约**：`BookManager.findBookById` 找不到图书时抛出 `BookNotFoundException`（编号为 `null` 也带原值提示）；`deleteBook`、`borrowBook`、`returnBook` 对不存在的图书同样抛出该异常；`addBook` 对 `null`、重复编号抛出 `LibraryException`。
-- **用户管理异常契约**：`UserManager.findUserById`、`deleteUser` 对缺失用户抛出 `UserNotFoundException`；`addUser` 对 `null` 或重复编号抛出 `LibraryException`；`updateUser` 对不存在的用户抛出 `UserNotFoundException`，空姓名等参数校验仍返回 `false` 且不修改原对象。
-- **借阅规则以异常表达失败**：图书已被借出或当前用户不满足可借条件时抛出 `BookNotAvailableException`；用户达到最大借阅数时抛出 `BorrowLimitExceededException`（包含用户编号与上限）。
-- **业务层统一协调**：`LibraryService` 继续负责登录、资格预检、跨实体协调、删除保护与统计；除登录用例按约定把“用户不存在”转换为登录失败外，不吞掉数据层异常，返回 `boolean` 的接口保持原约定。
-- **表现层兜底提示**：`ui.Menu` 在调用业务层的各操作入口捕获 `LibraryException` 并输出“借阅失败：…”“归还失败：…”“添加失败：…”“删除失败：…”“登录失败：…”等中文提示；常见异常使用既有的友好短句，其余异常输出 `e.getMessage()`，不打印异常栈；EOF、非数字、空白输入仍能安全重试或退出。
-- **回归兼容**：阶段 3 的 `List`/`Map`/`GenericContainer<T>`/Stream 查询、TreeSet 演示、借阅期限与罚款规则全部保留；阶段 1 的 56 个模型测试继续通过。
-- **自动化验证**：JUnit 5 共 **148 个测试**全部通过（阶段 3 基线 143 个，阶段 4 净增 5 个）；`mvn -B clean verify` 成功生成可执行 JAR；三组阶段 4 脚本化控制台流程（学生异常、管理员异常、输入错误）均正常退出且 stderr 为空。
+- **线程不安全的 `thread.BorrowThread`**：继承 `Thread`，构造方法为 `BorrowThread(String name, Book book, User user)`；`run()` 先随机休眠 0–100 ms，输出开始借阅提示，检查 `book.isAvailable()`，再休眠 400 ms 模拟业务处理，最后修改图书状态与用户借阅数量并输出成功/失败。检查与修改分离，且成功后不重新检查图书状态，因此多个线程可能同时判定“可借”并各自输出“借阅成功”。
+- **线程安全的 `thread.SafeBorrowThread`**：构造参数与 `BorrowThread` 完全一致；`run()` 在 `synchronized (book)` 内检查 `book.isAvailable()` 并调用完整的 `book.borrow(user, new Date())`，锁覆盖“状态检查 + 状态修改”。3 个线程同时借同一本书时恰好 1 个成功，其余输出失败。
+- **独立对比入口 `thread.ThreadSafetyComparison`**：`main` 依次运行“测试1: 存在线程安全问题的借阅”和“测试2: 使用synchronized的线程安全借阅”。每组创建 3 个线程同时借同一本新书；先 `join` 等待第一组全部结束，再间隔 1000 ms 启动第二组；输出成功人数、图书是否在馆、各用户已借数量、问题说明、解决方案说明和对比结论。
+- **演示路径说明**：不安全实现为教学演示，故意不调用带完整校验的 `Book.borrow`，只写入 `available`、`borrowerId` 与用户借阅数量，以便稳定复现“多人同时成功”；它不是业务系统使用的借阅路径。安全实现则调用 `Book.borrow` 完成借阅人、日期、应还日期与数量的完整写入。
+- **不改变原有系统调用链**：阶段 5 新增 `thread` 包为独立演示入口，`app.LibrarySystem → ui.Menu → service.LibraryService → manager.* → model` 的主流程与阶段 4 保持一致；入口欢迎标题更新为“简易图书馆管理系统实训5”。
+- **自动化验证**：JUnit 5 共 **155 个测试**全部通过（阶段 4 基线 148 个，阶段 5 净增 7 个）；`mvn -B clean verify` 成功生成 `target/library-0.5.0-stage5.jar`（53,449 字节）；独立并发对比入口连续运行 3 次，均为“不安全成功 3 人、安全成功 1 人”，退出码 0、stderr 为空。
 
 ## 快速开始
 
@@ -44,7 +41,10 @@ app.LibrarySystem / ui.Menu  →  service.LibraryService  →  manager.BookManag
 mvn -B clean package
 
 # 运行控制台系统（Windows 终端如出现编码问题，可附加 UTF-8 参数）
-java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -jar target/library-0.4.0-stage4.jar
+java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -jar target/library-0.5.0-stage5.jar
+
+# 运行阶段 5 独立并发对比入口（不作为 JAR 主入口，使用 -cp 指定类）
+java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp target/library-0.5.0-stage5.jar thread.ThreadSafetyComparison
 ```
 
 启动后输出欢迎信息和主菜单。可用下列编号直接登录体验：
@@ -81,6 +81,7 @@ Library-management-system/
 │   ├── 阶段2设计说明.md
 │   ├── 阶段3设计说明.md
 │   ├── 阶段4设计说明.md
+│   ├── 阶段5设计说明.md
 │   ├── 项目开发计划.md
 │   └── planning/
 │       ├── task_plan.md
@@ -102,6 +103,10 @@ Library-management-system/
 │   │   │   ├── UserNotFoundException.java        # 用户不存在
 │   │   │   ├── BookNotAvailableException.java    # 图书不可借/已借出
 │   │   │   └── BorrowLimitExceededException.java # 达到借阅上限
+│   │   ├── thread/
+│   │   │   ├── BorrowThread.java              # 线程不安全借阅演示
+│   │   │   ├── SafeBorrowThread.java          # synchronized(book) 线程安全借阅
+│   │   │   └── ThreadSafetyComparison.java    # 独立对比入口（main）
 │   │   ├── util/GenericContainer.java    # 自定义泛型容器
 │   │   └── model/
 │   │       ├── LibraryItem.java          # 抽象馆藏物品
@@ -121,6 +126,7 @@ Library-management-system/
 │       ├── manager/UserManagerTest.java          # 15 个
 │       ├── model/                                # 5 个测试类，共 56 个
 │       ├── service/LibraryServiceTest.java       # 14 个
+│       ├── thread/ThreadSafetyTest.java          # 7 个
 │       ├── ui/MenuTest.java                      # 33 个
 │       └── util/GenericContainerTest.java        # 5 个
 └── target/                                       # Maven 构建产物（不提交）
@@ -142,6 +148,8 @@ flowchart LR
     BM --> EX["exception.*<br/>自定义受检异常"]
     UM --> EX
     SVC --> EX
+    TH["thread.ThreadSafetyComparison<br/>独立并发演示入口"] -.-> MODEL
+    TH -.-> THREADS["thread.BorrowThread / SafeBorrowThread"]
 ```
 
 | 层 | 类 | 职责 |
@@ -150,50 +158,54 @@ flowchart LR
 | 业务层 | `service.LibraryService` | 登录编号规范化、借阅人资格判断、借还协调、删除当前账户/有借阅用户的保护、查询与统计汇总、TreeSet 演示委托；只通过管理类公有方法访问数据，预检失败抛出业务异常 |
 | 数据层 | `manager.BookManager`、`manager.UserManager` | 持有 `List`、`Map` 索引与泛型容器，负责增删查改、借还状态更新、Stream 搜索筛选、排序、格式化与统计；找不到实体或规则不允许时抛出明确异常 |
 | 异常体系 | `exception.*` | 根类 `LibraryException` 统一受检异常语义；具体异常携带图书编号、用户编号或借阅上限，供业务层和表现层精确提示 |
+| 并发演示 | `thread.BorrowThread`、`thread.SafeBorrowThread`、`thread.ThreadSafetyComparison` | 独立于主菜单运行：演示同一本图书被 3 个线程并发借阅时的竞态与 `synchronized(book)` 解决方案；直接使用 `model.Book`、`model.User`，不修改 `manager`/`service`/`ui` 的调用链 |
 | 通用工具 | `util.GenericContainer<T>` | 泛型容器，封装有序可重复元素的添加、删除、计数、命名与快照读取，演示泛型复用与类型安全 |
 | 模型层 | `model.*` | 借期、借阅上限、是否可借、逾期天数与罚款计算等领域规则；`User.setName` 提供改名入口 |
 
-**为什么这样分层**：延续用户确认的轻量三层，不引入 Spring/Repository/数据库；《实训4.doc》要求建立自定义异常、在各调用点处理并给出友好提示，因此把“错误识别”放在数据层与业务层，把“错误呈现”统一放在表现层，模型层只保留领域规则。`LibrarySystem` 作为组合根在构造器内创建两个管理类，再注入业务层与菜单。
+**为什么这样分层**：延续用户确认的轻量三层，不引入 Spring/Repository/数据库；《实训4.doc》要求建立自定义异常、在各调用点处理并给出友好提示，因此把“错误识别”放在数据层与业务层，把“错误呈现”统一放在表现层，模型层只保留领域规则。`LibrarySystem` 作为组合根在构造器内创建两个管理类，再注入业务层与菜单。阶段 5 的并发对比是独立教学入口，放在 `thread` 包中直接组合 `Book` 与 `User`，避免把演示用的不安全写操作混入主业务调用链。
 
-详细设计见 [阶段 4 设计说明](docs/阶段4设计说明.md)。
+详细设计见 [阶段 5 设计说明](docs/阶段5设计说明.md)，此前阶段见 [阶段 4 设计说明](docs/阶段4设计说明.md)。
 
-## 阶段 4 验证结果
+## 阶段 5 验证结果
 
 验证环境：Windows、OpenJDK 21（编译 `release=17`）、Maven 3.9。
 
 ```text
 mvn -B clean verify
-Tests run: 148, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 155, Failures: 0, Errors: 0, Skipped: 0
 BUILD SUCCESS
-target/library-0.4.0-stage4.jar  （46,685 字节，约 46 KB，纯 JDK）
+target/library-0.5.0-stage5.jar  （53,449 字节，约 53 KB，纯 JDK）
 ```
 
-三组阶段 4 脚本化控制台流程（输入由标准输入重定向，输出与错误分别捕获）均正常退出、stderr 为空、输出中不含异常类名或栈帧：
+独立并发对比入口连续运行 3 次（每次启动全新 JVM，使用同一 JAR 的 `thread.ThreadSafetyComparison` 主类），结果一致：
 
-| 流程 | 覆盖内容 | 结果 |
-| --- | --- | --- |
-| 学生异常 | `S001` 借不存在图书 `B999`、借不可借参考书 `B004`；借 5 本成功后再借 `B008` 触发上限；归还 `B999` | ✅ |
-| 管理员异常 | 管理员 `L001` 添加重复图书 `B001`、删除不存在图书 `B999`、删除已借出的 `B001`；添加重复用户 `S001`、删除不存在用户 `S999`、删除仍有借阅的用户 `S001` | ✅ |
-| 输入错误 | 主菜单 `abc` 提示后重试、`9` 提示无效、登录 `X999` 未找到、空串/空白用户编号提示为空，随后正常退出 | ✅ |
+| 运行 | 不安全测试成功人数 | 安全测试成功人数 | 退出码 | stderr |
+| --- | --- | --- | --- | --- |
+| 第 1 次 | 3 | 1 | 0 | 空 |
+| 第 2 次 | 3 | 1 | 0 | 空 |
+| 第 3 次 | 3 | 1 | 0 | 空 |
+
+每次输出都包含：3 个“不安全线程”开始借阅后全部输出成功；3 个“安全线程”开始借阅后仅 1 个输出成功、2 个输出失败；随后分别给出问题说明、解决方案说明与最终对比结论。运行命令与日志位置见 [阶段 5 设计说明](docs/阶段5设计说明.md)。
 
 测试分布：
 
 | 测试类 | 数量 | 覆盖重点 |
 | --- | --- | --- |
 | `model` 包（5 个测试类） | 56 | 阶段 1 领域规则回归 |
-| `manager.BookManagerTest` | 15 | 三结构同步、超旧容量、增删查、查询过滤排序、借还、统计、异常契约（新增 1 个） |
-| `manager.UserManagerTest` | 15 | 三结构同步、超旧容量、CRUD、姓名搜索、类型筛选、删除保护、TreeSet 排序去重、异常契约 |
-| `exception.ExceptionContractTest` | 4 | 异常继承关系、受检属性、消息包含编号/上限、基类捕获子类（新增 4 个） |
+| `manager.BookManagerTest` | 15 | 三结构同步、增删查、查询过滤排序、借还、统计、异常契约 |
+| `manager.UserManagerTest` | 15 | 三结构同步、CRUD、姓名搜索、类型筛选、删除保护、TreeSet 排序去重、异常契约 |
+| `exception.ExceptionContractTest` | 4 | 异常继承关系、受检属性、消息包含编号/上限、基类捕获子类 |
 | `ui.MenuTest` | 33 | 菜单/角色流程、登录、借还、取消与空值、管理员增删、统计、TreeSet、无效输入重试、异常提示 |
-| `app.LibrarySystemTest` | 2 | 入口初始化与启动输出/菜单衔接 |
+| `app.LibrarySystemTest` | 2 | 入口初始化、实训5 标题与菜单衔接 |
 | `service.LibraryServiceTest` | 14 | 默认/注入构造、登录规范化、借阅资格与上限、仅本人归还、删除保护、查询副本、统计、TreeSet 委托、异常契约 |
+| `thread.ThreadSafetyTest` | 7 | 线程类继承与构造签名、独立 `main`、不安全竞态复现（成功人数≥2）、安全借阅恰好 1 人成功且借阅记录完整、已借出图书时两类线程均失败且不修改状态、空参数拒绝、对比入口输出两组结果与结论 |
 | `architecture.LayeringTest` | 4 | 表现层不依赖 `manager`；业务层只依赖两个管理类；管理类使用 `List`/`Map`/`GenericContainer` 且无数组字段；关键方法存在 |
 | `util.GenericContainerTest` | 5 | 泛型实例化、增删、重复元素、空值拒绝、快照隔离、不同元素类型 |
-| **合计** | **148** | 阶段 3 基线 143；阶段 4 净增 5 |
+| **合计** | **155** | 阶段 4 基线 148；阶段 5 净增 7 |
 
-> 说明：测试覆盖菜单交互与异常分支，控制台演示由脚本重定向标准输入完成，未做真实终端手工录屏。
+> 说明：并发测试启动真实线程并 `join` 等待结束，使用捕获的标准输出验证成功/失败信息；演示输出由独立进程捕获。未做真实终端手工录屏。
 
-## 异常体系与处理约定
+## 异常体系与处理约定（阶段 4 保持）
 
 | 异常 | 触发场景 | 典型消息 |
 | --- | --- | --- |
@@ -208,7 +220,7 @@ target/library-0.4.0-stage4.jar  （46,685 字节，约 46 KB，纯 JDK）
 - `assert` 是可选校验方式；本项目未启用 JVM 断言（默认关闭，不能作为可靠运行期校验），统一采用显式参数检查和异常。
 - 空值、重复、越界编号等异常路径均有测试覆盖；`Menu` 的 EOF/非数字输入处理保持阶段 2/3 行为。
 
-## 业务规则（阶段 1 已实现，阶段 2/3/4 保持）
+## 业务规则（阶段 1 已实现，阶段 2/3/4/5 保持）
 
 ### 借阅权限与期限
 
@@ -234,6 +246,7 @@ target/library-0.4.0-stage4.jar  （46,685 字节，约 46 KB，纯 JDK）
 - 列表、索引与泛型容器在增删时保持同步；按编号查询走 `Map`；查询结果以新 `List` 返回，外部修改快照不影响内部存储。
 - 归还只允许借阅人本人操作；已归还或未借出的图书再次归还返回 `false`；不存在的图书按异常契约处理。
 - 达到借阅上限的借阅请求抛出 `BorrowLimitExceededException`，不改变图书状态与用户计数。
+- 阶段 5 未修改上述规则；安全并发演示 `SafeBorrowThread` 在锁内调用 `Book.borrow`，仍执行同一套资格、借期与数量规则。
 
 ## 示例数据
 
@@ -257,7 +270,7 @@ target/library-0.4.0-stage4.jar  （46,685 字节，约 46 KB，纯 JDK）
 
 - **内存存储**：本阶段按任务书使用集合与泛型，进程退出后数据不保留，不提供文件/数据库持久化。
 - **集合效率**：按编号查找为 `Map` O(1) 平均；可借/已借/按用户/按姓名/按类型查询为 Stream 线性过滤 O(n)；TreeSet 演示排序去重 O(n log n)。
-- **单线程**：未加锁，不支持并发访问；并发留待阶段 5。
+- **并发边界**：阶段 5 新增独立的并发对比演示；`SafeBorrowThread` 使用共享 `Book` 对象作为锁，保证同一本书的并发借阅只有一个线程成功。主控制台系统的 `BookManager`/`UserManager`/`LibraryService`/`Menu` 仍按单线程交互使用，未改造成支持任意并发调用的通用并发容器；不安全演示仅用于课堂观察竞态，不进入业务调用链。
 - **异常风格**：阶段 4 引入 5 个自定义受检异常，数据层/业务层显式抛出，表现层统一中文提示；未引入日志框架、错误码枚举或全局异常处理器。
 - **功能边界**：暂无密码登录、续借、借阅历史、罚款缴纳菜单；后续按指导书迭代。
 - **兼容保留**：`Librarian.managedBooks` 为阶段 1 指导书兼容目录，阶段 4 系统馆藏由 `BookManager` 集合统一管理；阶段 1 的 56 个模型测试继续通过。
@@ -269,5 +282,6 @@ target/library-0.4.0-stage4.jar  （46,685 字节，约 46 KB，纯 JDK）
 - [阶段 2 设计说明](docs/阶段2设计说明.md)
 - [阶段 3 设计说明](docs/阶段3设计说明.md)
 - [阶段 4 设计说明](docs/阶段4设计说明.md)
+- [阶段 5 设计说明](docs/阶段5设计说明.md)
 - [项目开发计划](docs/项目开发计划.md)
 - [任务计划](docs/planning/task_plan.md) · [调研记录](docs/planning/findings.md) · [进度记录](docs/planning/progress.md)

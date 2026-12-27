@@ -276,3 +276,36 @@
 
 - 重写 `README.md` 为阶段 4 版本（`0.4.0-stage4`、148 测试、46,685 字节 JAR、异常体系与轻量三层、演示与测试分布）；新增 `docs/阶段4设计说明.md`；`docs/项目开发计划.md` 升为 v1.5，阶段 4 更新为已完成 WBS/验收；重写 `docs/planning/task_plan.md`，更新本文件与 `docs/planning/progress.md`。
 - Git 交付：代码与测试提交 `c324a42`；文档单独提交（即 `stage4-exceptions` 标签所指提交）；`main` 与附注标签已推送，`git ls-remote` 核验远端一致，详见 `progress.md`。
+
+---
+
+## 9. 阶段 5 · 实训5：多线程与并发处理（2026-12-27）
+
+### 9.1 指导书核对（《实训5.doc》）
+
+- 实验内容：“添加多线程支持，模拟并发访问”。要求实现 `BorrowThread`、`SafeBorrowThread`、`ThreadSafetyComparison` 三个类，演示线程安全问题及其解决方案。
+- `BorrowThread extends Thread`：构造 `(String name, Book book, User user)`；`run()` 随机休眠模拟延迟 → 输出开始提示 → 先检查可借、再修改状态（两步分离）→ 输出成功/失败；要求 3 个线程同时借同一本图书时能复现多人成功。`SafeBorrowThread extends Thread`：构造参数完全一致；使用 `synchronized` 锁定共享 `Book` 实例，锁覆盖检查与修改，保证同一本书只有 1 个线程成功。`ThreadSafetyComparison`：含独立 `main`，分别运行不安全/安全两组各 3 个线程；两组之间等待第一组全部结束并间隔 1 秒；输出问题说明、解决方案说明与差异结论。
+- 阶段 5 指导书聚焦线程与 `synchronized`，未要求线程池、读写锁、原子类、并发容器改造或主系统菜单并发化；不提前实现阶段 6。
+
+### 9.2 实现结论
+
+- 新增 `src/main/java/thread/BorrowThread.java`：`MAX_INITIAL_DELAY_MILLIS=100L`，`PROCESSING_DELAY_MILLIS=400L`；`run()` 先随机休眠 0–100 ms，输出开始提示，若 `book.isAvailable()` 为真则休眠 400 ms，随后 `user.borrowItem()`、`book.setAvailable(false)`、`book.setBorrowerId(user.getId())` 并输出成功；**无锁、修改前不再检查**，故意让检查与修改分离。该演示不调用 `Book.borrow`，只用于教学展示竞态，不写借阅日期/应还日期，不用于真实业务。
+- 新增 `src/main/java/thread/SafeBorrowThread.java`：同一 `Book` 实例作为锁；`synchronized (book)` 内先 `isAvailable()`，再调用 `book.borrow(user, new Date())`；成功后图书状态、借阅者、借出日期、应还日期、用户借阅数一起更新，失败不改变状态。输出放在同步块外，减少持锁时间。
+- 新增 `src/main/java/thread/ThreadSafetyComparison.java`：独立 `main`。`testUnsafeBorrow()` 与 `testSafeBorrow()` 各自新建演示图书和 3 个 `Student`，启动 3 个线程并逐一 `join`；第一组结束后 `pauseBetweenGroups()` 休眠 `1000 ms`；成功人数由用户实际 `borrowedCount>0` 统计；输出问题说明、解决方案与最终对比结论。入口不调用主系统管理器，不依赖示例数据。
+- 包结构：`thread` 包仅依赖 `model`，不依赖 `manager`/`service`/`ui`/`app`；`LayeringTest` 4 个约束仍通过。主控制台 `BookManager`/`UserManager`/`LibraryService`/`Menu` 未修改并发语义，仍按单线程使用。
+- 版本与标题：`pom.xml` 升 `0.5.0-stage5`；`app.LibrarySystem` 欢迎标题与 `LibrarySystemTest` 断言改为“实训5”。
+
+### 9.3 测试与验证结果
+
+- 新增 `src/test/java/thread/ThreadSafetyTest.java`，7 个 JUnit 5 测试：线程类继承/构造/`run()` 契约、`ThreadSafetyComparison` 独立 `main`、不安全演示 3 线程成功人数≥2 且成功打印条数一致、安全演示恰好 1 人成功且借阅记录完整（借阅者/借出日期/应还日期/数量）、已借出图书对不安全/安全线程都拒绝且状态不变、两个构造器拒绝空参数、对比入口输出包含两组标题/问题/方案/结论且人数正则匹配（不安全≥2、安全=1）。
+- 测试用真实 `Thread.start()` 与 `join(5000)`，捕获 `System.out` 并在 `finally` 恢复；不只比较输出文本。`@Override` 为 `SOURCE` retention，最初通过反射检查导致 1 个失败，已删除该断言。
+- `mvn -B clean verify`：**155 tests, 0 failures, 0 errors, 0 skipped，BUILD SUCCESS**；阶段 4 基线 148 全部回归，阶段 5 净增 7。`target/library-0.5.0-stage5.jar` **53,449 字节**。
+- 独立入口连续运行 3 次（全新 JVM，`-Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Dstderr.encoding=UTF-8 -cp target/library-0.5.0-stage5.jar thread.ThreadSafetyComparison`）：全部 exit 0、stderr 0 字节；不安全成功人数均为 3，安全成功人数均为 1；run1 不安全三个线程均输出成功，安全仅 `安全线程-1` 成功，其余失败；日志在 `_work/demos/stage5-comparison-run{1,2,3}-{output,error}.txt`（`_work` 被忽略，不提交）。
+
+### 9.4 经验与边界
+
+- 用随机初始休眠 + 固定处理窗口稳定放大竞态，既满足指导书“随机休眠模拟延迟”，又保证 3 个线程在第一个修改前都通过检查；不安全测试在未复现时如实提示，不伪造结果。
+- 安全实现复用 `Book.borrow` 而非复制规则，避免与主系统借期/上限/参考书校验分叉；锁对象是共享的 `Book` 实例，不能换成 `this`、字符串或线程私有对象。
+- 不安全的“成功”只代表演示写入，不写借阅日期；真实借阅记录完整性由安全路径验证。测试同时检查人数与记录，避免仅凭控制台文本误判。
+- PowerShell 5.1 不支持 `ProcessStartInfo.ArgumentList`/`StandardInputEncoding`，用 `.Arguments` 与 `.StandardInput.BaseStream`；中文输出重定向需同时设置文件编码与 Java stdout/stderr 为 UTF-8，否则日志乱码。PS5 也不支持 `u{...}` 转义。
+- 交付：阶段 5 代码与测试提交 `33004c4`，文档单独提交为 `stage5-concurrency` 标签目标；`main` 与标签已推送并经 `git ls-remote` 核验，详见 `progress.md`。
