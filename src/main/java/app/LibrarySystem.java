@@ -4,6 +4,7 @@ import manager.BookManager;
 import manager.UserManager;
 import service.LibraryService;
 import ui.Menu;
+import util.SystemLogger;
 
 /**
  * 系统入口与组合根：装配数据层（集合管理类）、业务层 {@link LibraryService}
@@ -35,14 +36,17 @@ public class LibrarySystem {
      */
     public void start() {
         System.out.println("====================================");
-        System.out.println("    简易图书馆管理系统实训5");
+        System.out.println("    简易图书馆管理系统实训6");
         System.out.println("====================================");
         System.out.println("系统初始化完成！");
         System.out.println("已加载 " + libraryService.getBookCount() + " 本图书");
         System.out.println("已加载 " + libraryService.getUserCount() + " 个用户");
         System.out.println("\n欢迎使用图书馆管理系统！");
+        SystemLogger.info("SYSTEM", "系统启动：已加载 " + libraryService.getBookCount()
+                + " 本图书、" + libraryService.getUserCount() + " 个用户");
         // 显示主菜单
         menu.showMainMenu();
+        SystemLogger.info("SYSTEM", "退出图书馆管理系统");
     }
 
     /**

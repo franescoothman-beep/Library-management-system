@@ -15,6 +15,7 @@ import model.Student;
 import model.Teacher;
 import model.User;
 import util.GenericContainer;
+import util.SystemLogger;
 
 /**
  * 用户管理类（阶段4异常版）：使用 {@link ArrayList} 保存用户、{@link HashMap} 按编号索引，
@@ -79,14 +80,18 @@ public class UserManager {
      */
     public boolean addUser(User user) throws LibraryException {
         if (user == null) {
+            SystemLogger.warn("USER_ADD", "添加用户失败：用户为空");
             throw new LibraryException("用户不能为空");
         }
         if (userIdIndex.containsKey(user.getId())) {
+            SystemLogger.warn("USER_ADD", "添加用户失败：用户编号已存在，用户ID=" + user.getId());
             throw new LibraryException("用户编号已存在：" + user.getId());
         }
         userList.add(user);
         userIdIndex.put(user.getId(), user);
         userContainer.add(user);
+        SystemLogger.info("USER_ADD", "添加用户成功：用户ID=" + user.getId()
+                + "，姓名=" + user.getName() + "，类型=" + user.getUserType());
         return true;
     }
 
@@ -99,13 +104,23 @@ public class UserManager {
      * @throws UserNotFoundException 用户不存在或编号为空时抛出
      */
     public boolean deleteUser(String userId) throws UserNotFoundException {
-        User user = findUserById(userId);
+        User user;
+        try {
+            user = findUserById(userId);
+        } catch (UserNotFoundException e) {
+            SystemLogger.warn("USER_DELETE", "删除用户失败：用户不存在，用户ID="
+                    + (userId == null || userId.isBlank() ? "（空）" : userId));
+            throw e;
+        }
         if (user.getBorrowedCount() > 0) {
+            SystemLogger.warn("USER_DELETE", "删除用户失败：用户仍有未归还图书，用户ID=" + user.getId()
+                    + "，未归还数量=" + user.getBorrowedCount());
             return false;
         }
         userList.remove(user);
         userIdIndex.remove(user.getId());
         userContainer.remove(user);
+        SystemLogger.info("USER_DELETE", "删除用户成功：用户ID=" + user.getId() + "，姓名=" + user.getName());
         return true;
     }
 
@@ -172,10 +187,21 @@ public class UserManager {
      */
     public boolean updateUser(String userId, String name) throws UserNotFoundException {
         if (name == null || name.isBlank()) {
+            SystemLogger.warn("USER_UPDATE", "修改用户失败：姓名为空，用户ID=" + userId);
             return false;
         }
-        User user = findUserById(userId);
+        User user;
+        try {
+            user = findUserById(userId);
+        } catch (UserNotFoundException e) {
+            SystemLogger.warn("USER_UPDATE", "修改用户失败：用户不存在，用户ID="
+                    + (userId == null || userId.isBlank() ? "（空）" : userId));
+            throw e;
+        }
+        String oldName = user.getName();
         user.setName(name.trim());
+        SystemLogger.info("USER_UPDATE", "修改用户成功：用户ID=" + user.getId()
+                + "，姓名由“" + oldName + "”改为“" + user.getName() + "”");
         return true;
     }
 

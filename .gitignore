@@ -15,7 +15,7 @@ out/
 .DS_Store
 Thumbs.db
 *.log
+logs/
 
 # 本地临时工作目录
 _work/
-

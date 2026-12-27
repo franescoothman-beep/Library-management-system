@@ -10,8 +10,11 @@ import exception.UserNotFoundException;
 import manager.BookManager;
 import manager.UserManager;
 import model.Book;
+import model.BookCategory;
+import model.BorrowRecord;
 import model.Librarian;
 import model.User;
+import util.SystemLogger;
 
 /**
  * 业务层：协调图书、用户两个集合管理类，完成登录、借阅、归还、维护与统计等用例。
@@ -58,17 +61,34 @@ public class LibraryService {
      */
     public User login(String userId) {
         if (userId == null) {
+            SystemLogger.warn("LOGIN", "登录失败：用户ID为空");
             return null;
         }
         String id = userId.trim();
         if (id.isEmpty()) {
+            SystemLogger.warn("LOGIN", "登录失败：用户ID为空");
             return null;
         }
         try {
-            return userManager.findUserById(id);
+            User user = userManager.findUserById(id);
+            SystemLogger.info("LOGIN", "登录成功：用户ID=" + user.getId()
+                    + "，姓名=" + user.getName() + "，角色=" + user.getUserType());
+            return user;
         } catch (UserNotFoundException e) {
+            SystemLogger.warn("LOGIN", "登录失败：用户不存在，用户ID=" + id);
             return null;
         }
+    }
+
+    /**
+     * 记录用户登出事件；由表现层在清除当前用户前调用。
+     */
+    public void logout(User user) {
+        if (user == null) {
+            return;
+        }
+        SystemLogger.info("LOGOUT", "用户登出：用户ID=" + user.getId()
+                + "，姓名=" + user.getName() + "，角色=" + user.getUserType());
     }
 
     /**
@@ -111,6 +131,27 @@ public class LibraryService {
     }
 
     /**
+     * 按关键词搜索图书（编号、书名、作者、ISBN 或分类），忽略大小写。
+     */
+    public List<Book> searchBooks(String keyword) {
+        return bookManager.searchBooks(keyword);
+    }
+
+    /**
+     * 返回全部借阅历史，最新记录在前。
+     */
+    public List<BorrowRecord> getAllBorrowHistory() {
+        return bookManager.getBorrowHistory();
+    }
+
+    /**
+     * 返回指定用户的借阅历史，最新记录在前。
+     */
+    public List<BorrowRecord> getBorrowHistoryByUser(String userId) {
+        return bookManager.getBorrowHistoryByUser(userId);
+    }
+
+    /**
      * 当前图书总数。
      */
     public int getBookCount() {
@@ -140,7 +181,14 @@ public class LibraryService {
      */
     public boolean borrowBook(String bookId, User user)
             throws BookNotFoundException, BookNotAvailableException, BorrowLimitExceededException {
-        if (user == null || user instanceof Librarian) {
+        if (user == null) {
+            SystemLogger.warn("BORROW", "借阅失败：借阅用户为空，图书ID="
+                    + (bookId == null || bookId.isBlank() ? "（空）" : bookId));
+            return false;
+        }
+        if (user instanceof Librarian) {
+            SystemLogger.warn("BORROW", "借阅失败：管理员不能借阅，用户ID=" + user.getId()
+                    + "，图书ID=" + (bookId == null || bookId.isBlank() ? "（空）" : bookId));
             return false;
         }
         return bookManager.borrowBook(bookId, user);
@@ -156,10 +204,21 @@ public class LibraryService {
      */
     public boolean returnBook(String bookId, User user) throws BookNotFoundException {
         if (user == null) {
+            SystemLogger.warn("RETURN", "归还失败：归还用户为空，图书ID="
+                    + (bookId == null || bookId.isBlank() ? "（空）" : bookId));
             return false;
         }
-        Book book = bookManager.findBookById(bookId);
+        Book book;
+        try {
+            book = bookManager.findBookById(bookId);
+        } catch (BookNotFoundException e) {
+            SystemLogger.warn("RETURN", "归还失败：图书不存在，图书ID="
+                    + (bookId == null || bookId.isBlank() ? "（空）" : bookId));
+            throw e;
+        }
         if (!user.getId().equals(book.getBorrowerId())) {
+            SystemLogger.warn("RETURN", "归还失败：不是借阅人本人，用户ID=" + user.getId()
+                    + "，图书ID=" + book.getId());
             return false;
         }
         return bookManager.returnBook(bookId);
@@ -187,6 +246,16 @@ public class LibraryService {
         return bookManager.deleteBook(bookId);
     }
 
+    /**
+     * 修改图书基础信息（书名、作者、ISBN、分类），由数据层校验并记录日志。
+     *
+     * @throws BookNotFoundException 图书不存在时抛出
+     */
+    public boolean updateBook(String bookId, String title, String author, String isbn, BookCategory category)
+            throws BookNotFoundException {
+        return bookManager.updateBook(bookId, title, author, isbn, category);
+    }
+
     // ------------------------------------------------------------------
     // 用户维护与检索
     // ------------------------------------------------------------------
@@ -209,7 +278,11 @@ public class LibraryService {
      * @throws UserNotFoundException 用户不存在时抛出
      */
     public boolean deleteUser(String userId, User operator) throws UserNotFoundException {
-        if (userId == null || operator == null || userId.equals(operator.getId())) {
+        if (userId == null || operator == null) {
+            return false;
+        }
+        if (userId.equals(operator.getId())) {
+            SystemLogger.warn("USER_DELETE", "删除用户失败：不能删除当前登录的管理员账户，用户ID=" + userId);
             return false;
         }
         return userManager.deleteUser(userId);
@@ -254,6 +327,13 @@ public class LibraryService {
      */
     public String formatUserInfo(User user) {
         return userManager.formatUserInfo(user);
+    }
+
+    /**
+     * 格式化一条借阅历史。
+     */
+    public String formatBorrowRecord(BorrowRecord record) {
+        return bookManager.formatBorrowRecord(record);
     }
 
     /**

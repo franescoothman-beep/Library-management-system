@@ -12,6 +12,7 @@ import exception.LibraryException;
 import exception.UserNotFoundException;
 import model.Book;
 import model.BookCategory;
+import model.BorrowRecord;
 import model.Librarian;
 import model.Student;
 import model.Teacher;
@@ -23,6 +24,7 @@ import service.LibraryService;
  *
  * <p>本类属于表现层，只依赖业务层 {@link LibraryService} 与领域模型，
  * 不直接访问任何数据管理类。登录阶段按指导书只校验用户编号是否存在；密码认证留待后续阶段。
+ * 阶段 6 的日志职责集中在业务层与数据层，本类不直接写日志。
  * 所有输入通过 {@link Scanner} 按行读取，非数字与无效菜单选择均会提示重新输入，
  * 输入流结束时优雅退出，不会出现死循环；借阅列表使用集合的 {@code isEmpty()}/{@code size()} 安全处理。</p>
  */
@@ -61,6 +63,7 @@ public class Menu {
                 System.out.println("\n===== 简易图书馆管理系统 =====");
                 System.out.println("1. 用户登录");
                 System.out.println("2. 图书浏览");
+                System.out.println("3. 图书搜索");
                 System.out.println("0. 退出系统");
             } else {
                 System.out.println("\n当前用户: " + currentUser.getName()
@@ -121,6 +124,8 @@ public class Menu {
         System.out.println("1. 图书管理");
         System.out.println("2. 用户管理");
         System.out.println("3. 系统统计");
+        System.out.println("4. 图书搜索");
+        System.out.println("5. 借阅历史查询");
         System.out.println("0. 登出系统");
     }
 
@@ -129,9 +134,12 @@ public class Menu {
      */
     private void showNormalUserMenu() {
         System.out.println("=== 学生/教师功能 ===");
+        System.out.println("1. 浏览全部图书");
         System.out.println("2. 借阅图书");
         System.out.println("3. 归还图书");
         System.out.println("4. 查看我的借阅");
+        System.out.println("5. 图书搜索");
+        System.out.println("6. 我的借阅历史");
         System.out.println("0. 登出系统");
     }
 
@@ -145,6 +153,9 @@ public class Menu {
                 return true;
             case 2:
                 libraryService.displayAllBooks();
+                return true;
+            case 3:
+                searchBooksMenu();
                 return true;
             case 0:
                 System.out.println("感谢使用图书馆管理系统，再见！");
@@ -181,6 +192,12 @@ public class Menu {
             case 3:
                 showStatisticsMenu();
                 break;
+            case 4:
+                searchBooksMenu();
+                break;
+            case 5:
+                showAllBorrowHistory();
+                break;
             case 0:
                 logout();
                 break;
@@ -194,6 +211,9 @@ public class Menu {
      */
     private void handleNormalUserChoice(int choice) {
         switch (choice) {
+            case 1:
+                libraryService.displayAllBooks();
+                break;
             case 2:
                 borrowBookMenu();
                 break;
@@ -202,6 +222,12 @@ public class Menu {
                 break;
             case 4:
                 showMyBorrowedBooks();
+                break;
+            case 5:
+                searchBooksMenu();
+                break;
+            case 6:
+                showMyBorrowHistory();
                 break;
             case 0:
                 logout();
@@ -221,6 +247,8 @@ public class Menu {
             return;
         }
         if (id.isEmpty()) {
+            // 空编号仍交由业务层记录 WARN 日志；界面保留更具体的提示。
+            libraryService.login(id);
             System.out.println("登录失败：用户ID不能为空！");
             return;
         }
@@ -238,6 +266,10 @@ public class Menu {
      * 登出系统，回到未登录主菜单。
      */
     private void logout() {
+        if (currentUser == null) {
+            return;
+        }
+        libraryService.logout(currentUser);
         System.out.println("\n用户 " + currentUser.getName() + " 已登出！");
         currentUser = null;
     }
@@ -358,13 +390,73 @@ public class Menu {
     }
 
     /**
-     * 图书管理子菜单：添加图书、删除图书、返回上级。
+     * 图书搜索：按书名、作者、ISBN、编号或分类关键词查询。
+     */
+    private void searchBooksMenu() {
+        while (true) {
+            System.out.print("请输入搜索关键词（编号/书名/作者/ISBN/分类，0 取消）: ");
+            String keyword = readTrimmedLine();
+            if (keyword == null) {
+                return;
+            }
+            if ("0".equals(keyword)) {
+                System.out.println("已取消搜索。");
+                return;
+            }
+            if (keyword.isEmpty()) {
+                System.out.println("搜索失败：关键词不能为空，请重新输入！");
+                continue;
+            }
+            List<Book> results = libraryService.searchBooks(keyword);
+            if (results.isEmpty()) {
+                System.out.println("未找到匹配的图书！");
+                return;
+            }
+            System.out.println("\n=== 搜索结果（共 " + results.size() + " 本） ===");
+            for (Book book : results) {
+                System.out.println(libraryService.formatBookInfo(book));
+            }
+            return;
+        }
+    }
+
+    /**
+     * 显示全部借阅历史（管理员）。
+     */
+    private void showAllBorrowHistory() {
+        displayBorrowRecords("全部借阅历史", libraryService.getAllBorrowHistory());
+    }
+
+    /**
+     * 显示当前用户自己的借阅历史。
+     */
+    private void showMyBorrowHistory() {
+        if (currentUser == null) {
+            return;
+        }
+        displayBorrowRecords("我的借阅历史", libraryService.getBorrowHistoryByUser(currentUser.getId()));
+    }
+
+    private void displayBorrowRecords(String title, List<BorrowRecord> records) {
+        if (records.isEmpty()) {
+            System.out.println("当前没有借阅记录。");
+            return;
+        }
+        System.out.println("\n=== " + title + "（共 " + records.size() + " 条） ===");
+        for (BorrowRecord record : records) {
+            System.out.println(libraryService.formatBorrowRecord(record));
+        }
+    }
+
+    /**
+     * 图书管理子菜单：添加图书、删除图书、修改图书信息、返回上级。
      */
     private void showBookManagementMenu() {
         while (true) {
             System.out.println("\n=== 图书管理 ===");
             System.out.println("1. 添加图书");
             System.out.println("2. 删除图书");
+            System.out.println("3. 修改图书信息");
             System.out.println("0. 返回上级");
             System.out.print("请选择操作: ");
             int choice = getIntInput();
@@ -379,11 +471,105 @@ public class Menu {
                 case 2:
                     deleteBookMenu();
                     break;
+                case 3:
+                    updateBookMenu();
+                    break;
                 case 0:
                     return;
                 default:
                     System.out.println("无效的选择！");
             }
+        }
+    }
+
+    /**
+     * 修改图书信息流程：输入编号后显示当前信息；回车保留原字段，0 在任意一步取消，分类无效时重试。
+     */
+    private void updateBookMenu() {
+        System.out.print("请输入要修改的图书编号（0 取消）: ");
+        String id = readTrimmedLine();
+        if (id == null) {
+            return;
+        }
+        if ("0".equals(id)) {
+            System.out.println("已取消修改图书。");
+            return;
+        }
+        if (id.isEmpty()) {
+            System.out.println("修改失败：图书编号不能为空！");
+            return;
+        }
+        try {
+            Book book = libraryService.findBookById(id);
+            System.out.println("当前信息：" + libraryService.formatBookInfo(book));
+            System.out.print("请输入新书名（直接回车保留原书名）: ");
+            String title = readTrimmedLine();
+            if (title == null) {
+                return;
+            }
+            if ("0".equals(title)) {
+                System.out.println("已取消修改图书。");
+                return;
+            }
+            System.out.print("请输入新作者（直接回车保留原作者）: ");
+            String author = readTrimmedLine();
+            if (author == null) {
+                return;
+            }
+            if ("0".equals(author)) {
+                System.out.println("已取消修改图书。");
+                return;
+            }
+            System.out.print("请输入新ISBN（直接回车保留原ISBN）: ");
+            String isbn = readTrimmedLine();
+            if (isbn == null) {
+                return;
+            }
+            if ("0".equals(isbn)) {
+                System.out.println("已取消修改图书。");
+                return;
+            }
+            BookCategory category = book.getCategory();
+            while (true) {
+                System.out.println("请选择新分类：1. 教材类  2. 参考书类  3. 小说类  4. 期刊类（直接回车保留原分类）");
+                System.out.print("请输入分类编号: ");
+                String categoryInput = readTrimmedLine();
+                if (categoryInput == null) {
+                    return;
+                }
+                if ("0".equals(categoryInput)) {
+                    System.out.println("已取消修改图书。");
+                    return;
+                }
+                if (categoryInput.isEmpty()) {
+                    break;
+                }
+                BookCategory selected = null;
+                try {
+                    selected = categoryFromChoice(Integer.parseInt(categoryInput));
+                } catch (NumberFormatException e) {
+                    selected = null;
+                }
+                if (selected == null) {
+                    System.out.println("修改失败：分类编号无效，请重新输入（0 取消，直接回车保留原分类）！");
+                    continue;
+                }
+                category = selected;
+                break;
+            }
+            boolean updated = libraryService.updateBook(
+                    id,
+                    title.isEmpty() ? book.getTitle() : title,
+                    author.isEmpty() ? book.getAuthor() : author,
+                    isbn.isEmpty() ? book.getISBN() : isbn,
+                    category);
+            if (updated) {
+                System.out.println("修改成功！图书 " + id + " 的信息已更新。");
+            } else {
+                System.out.println("修改失败：书名不能为空！");
+            }
+        } catch (BookNotFoundException e) {
+            System.out.println("修改失败：未找到该图书！");
         }
     }
 
@@ -633,12 +819,11 @@ public class Menu {
         }
         try {
             User user = libraryService.findUserById(id);
-            if (user == currentUser) {
-                System.out.println("删除失败：不能删除当前登录的管理员账户！");
-                return;
-            }
             if (libraryService.deleteUser(id, currentUser)) {
                 System.out.println("删除成功！用户 " + user.getName() + "（" + id + "）已从系统移除。");
+            } else if (user == currentUser) {
+                // 当前账户保护由业务层判断并记录 WARN 日志，界面只负责提示。
+                System.out.println("删除失败：不能删除当前登录的管理员账户！");
             } else {
                 System.out.println("删除失败：该用户仍有未归还的图书，无法删除！");
             }
